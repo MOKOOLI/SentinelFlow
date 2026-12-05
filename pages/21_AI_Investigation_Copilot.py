@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from sentinelflow.auth_gate import oidc_configured, validate_identity_claims  # noqa: E402
+from sentinelflow.investigation_copilot import build_investigation_brief, render_brief_markdown  # noqa: E402
+from sentinelflow.risk_cases import list_risk_cases  # noqa: E402
+from sentinelflow.tenant_context import TenantContextError, load_tenant_context  # noqa: E402
+from sentinelflow.threat_detection import load_detection_events  # noqa: E402
+
+st.set_page_config(page_title="AI Investigation Copilot | SentinelFlow", page_icon="◈", layout="wide")
+st.markdown("""
+<style>
+.stApp {background:radial-gradient(ellipse at 12% 0%,#183449 0%,#0a1421 50%,#08111c 100%);}
+.copilot-hero {background:linear-gradient(125deg,#142f45,#101b2a);border:1px solid #2a5364;border-radius:18px;padding:24px;margin-bottom:16px;}
+div[data-testid="stMetric"] {background:linear-gradient(145deg,#13263a,#0e1b2b);border:1px solid #29445a;padding:14px;border-radius:12px;}
+</style>
+""", unsafe_allow_html=True)
+
+st.markdown("# ◈ AI Security Investigation Copilot")
+st.caption("Evidence-grounded investigation workspace · analyst-led decisions · privacy-first")
+st.markdown(
+    '<div class="copilot-hero"><h3 style="margin:0;color:#e8f4fb">Investigate with evidence, not guesswork.</h3>'
+    '<p style="color:#a9bdce;margin:8px 0 0">Build a structured case brief, inspect the event timeline, test alternative explanations and export a review-ready report.</p></div>',
+    unsafe_allow_html=True,
+)
+st.info("Privacy mode: this release uses a deterministic local analysis engine. Tenant audit data is not sent to an external AI provider. The workspace does not make an automated verdict.")
+
+try:
+    app_secrets = st.secrets
+except Exception:
+    app_secrets = {}
+if not oidc_configured(app_secrets) or not st.user.is_logged_in:
+    st.error("Sign in through the configured identity provider to investigate tenant incidents.")
+    st.stop()
+try:
+    identity = validate_identity_claims(st.user.to_dict())
+except (TypeError, ValueError):
+    st.error("Your sign-in session could not be validated.")
+    st.stop()
+
+database_url = os.getenv("DATABASE_URL", "").strip()
+tenant_id = st.session_state.get("sentinelflow_selected_tenant")
+if not database_url or not tenant_id:
+    st.error("Select an organization in the main workspace first.")
+    st.stop()
+
+try:
+    import psycopg
+    with psycopg.connect(database_url, connect_timeout=5) as conn:
+        context = load_tenant_context(
+            conn, verified_idp_subject=identity.subject, tenant_id=str(tenant_id)
+        )
+        cases = list_risk_cases(conn, limit=200)
+        events = load_detection_events(conn, hours=168, limit=5000)
+except TenantContextError:
+    st.error("Your verified organization membership does not permit investigation access.")
+    st.stop()
+except Exception:
+    st.error("Investigation data is unavailable. No unscoped or synthetic fallback is shown.")
+    st.stop()
+
+if not cases:
+    st.info("No persistent risk cases are available for this organization yet. Register a finding from the Threat Risk or Security Correlation workspace first.")
+    st.stop()
+
+scan_limited = len(events) >= 5000
+if scan_limited:
+    st.warning("The source scan reached 5,000 events. The report will disclose incomplete evidence coverage.")
+
+selected = st.selectbox(
+    "Select an incident to investigate",
+    cases,
+    format_func=lambda case: f"{case.severity.upper()} · {case.title} · {case.id[:8]} · {case.status}",
+)
+brief = build_investigation_brief(selected, events, source_scan_limited=scan_limited)
+
+left, right, third = st.columns(3)
+left.metric("Severity", selected.severity.upper())
+right.metric("Rule score", f"{selected.risk_score}/100")
+third.metric("Matching evidence", len(brief.evidence))
+
+st.markdown("### Investigation summary")
+st.markdown(f"**{brief.title}**")
+st.caption(f"Case {brief.case_ref} · Actor {brief.actor_ref} · Detected {brief.detected_at.strftime('%Y-%m-%d %H:%M UTC')}")
+st.write("**Recorded case explanation**")
+st.write(selected.explanation)
+st.write("**Original recommended action**")
+st.write(selected.recommended_action)
+
+tab_facts, tab_timeline, tab_hypotheses, tab_actions = st.tabs([
+    "Observed facts", "Evidence timeline", "Hypotheses & questions", "Investigation steps"
+])
+with tab_facts:
+    for fact in brief.observed_facts:
+        st.markdown(f"- {fact}")
+    st.caption("Facts above are derived from the persistent case record and allowlisted audit events.")
+with tab_timeline:
+    if brief.evidence:
+        frame = pd.DataFrame([{
+            "Timestamp (UTC)": item.occurred_at.strftime("%Y-%m-%d %H:%M:%S"),
+            "Recorded event": item.event_label,
+            "Approved metadata": ", ".join(f"{key}: {value}" for key, value in item.safe_details) or "—",
+        } for item in brief.evidence])
+        st.dataframe(frame, use_container_width=True, hide_index=True)
+    else:
+        st.info("No matching allowlisted events were found for this actor in the selected 24-hour window.")
+    if brief.evidence_truncated:
+        st.warning("The timeline is limited to the latest 100 matching events.")
+with tab_hypotheses:
+    st.markdown("**Alternative explanations to validate — not conclusions**")
+    for item in brief.hypotheses_to_validate:
+        st.markdown(f"- {item}")
+    st.markdown("**Questions for the analyst**")
+    for item in brief.analyst_questions:
+        st.markdown(f"- {item}")
+with tab_actions:
+    for index, item in enumerate(brief.recommended_steps, 1):
+        st.markdown(f"**{index}. {item}**")
+    st.caption("These are human-led review suggestions. No account, role, session, or network action is executed.")
+
+st.markdown("### Evidence coverage and limitations")
+for item in brief.limitations:
+    st.markdown(f"- {item}")
+
+report = render_brief_markdown(brief)
+st.download_button(
+    "Download investigation brief (Markdown)",
+    data=report,
+    file_name=f"sentinelflow-investigation-{brief.case_ref}.md",
+    mime="text/markdown",
+    type="primary",
+)
+st.caption("No LLM call, external integration, automated containment, or case mutation is performed by this workspace.")
