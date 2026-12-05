@@ -5,18 +5,24 @@ The GitHub Actions job provisions an isolated PostgreSQL service for this test.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import os
+import time
 from pathlib import Path
-from uuid import UUID
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
+
+import connector_api
 
 from sentinelflow.stripe_webhook_worker import process_verified_stripe_event
 
 
 @pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="requires disposable PostgreSQL")
-def test_worker_is_provider_scoped_and_can_process_verified_events():
+def test_worker_is_provider_scoped_and_can_process_verified_events(monkeypatch):
     dsn = os.environ["TEST_DATABASE_URL"]
     migration_007 = Path("migrations/20261205_007_saas_billing.sql").read_text()
     migration_008 = Path("migrations/20261205_008_billing_worker_rls.sql").read_text()
@@ -130,6 +136,55 @@ def test_worker_is_provider_scoped_and_can_process_verified_events():
             "SELECT provider_code, provider_invoice_ref FROM public.sf_billing_invoices "
             "WHERE provider_invoice_ref = 'in_integration_1'"
         ).fetchone() == ("stripe", "in_integration_1")
+
+        # Exercise the actual HTTP ingress against PostgreSQL using the same
+        # restricted worker role, not a mocked processor or database adapter.
+        secret = "whsec_postgres_integration_secret"
+        original_connect = psycopg.connect
+
+        def connect_as_worker(url, **kwargs):
+            worker_conn = original_connect(url, **kwargs)
+            worker_conn.execute("SET ROLE sf_billing_worker")
+            return worker_conn
+
+        monkeypatch = pytest.MonkeyPatch()
+        monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
+        monkeypatch.setenv("BILLING_WORKER_DATABASE_URL", dsn)
+        monkeypatch.setattr(connector_api.psycopg, "connect", connect_as_worker)
+        try:
+            http_event = {
+                "id": "evt_http_postgres_integration",
+                "type": "invoice.paid",
+                "data": {"object": {
+                    "id": "in_http_postgres_integration",
+                    "customer": "cus_integration_1",
+                    "currency": "usd",
+                    "amount_due": 4900,
+                    "amount_paid": 4900,
+                }},
+            }
+            raw_body = json.dumps(http_event, separators=(",", ":")).encode()
+            timestamp = str(int(time.time()))
+            signed = timestamp.encode() + b"." + raw_body
+            signature = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+            headers = {
+                "Content-Type": "application/json",
+                "Stripe-Signature": f"t={timestamp},v1={signature}",
+            }
+            client = TestClient(connector_api.app)
+            first = client.post("/v1/webhooks/stripe", content=raw_body, headers=headers)
+            second = client.post("/v1/webhooks/stripe", content=raw_body, headers=headers)
+            assert first.status_code == 202, first.text
+            assert first.json() == {"accepted": True, "processed": True, "duplicate": False}
+            assert second.status_code == 202, second.text
+            assert second.json() == {"accepted": True, "processed": False, "duplicate": True}
+        finally:
+            monkeypatch.undo()
+
+        assert conn.execute(
+            "SELECT provider_invoice_ref, status, amount_paid_minor "
+            "FROM public.sf_billing_invoices WHERE provider_invoice_ref = 'in_http_postgres_integration'"
+        ).fetchone() == ("in_http_postgres_integration", "paid", 4900)
 
         # A filtered UPDATE of Paddle rows is harmless (zero rows); an INSERT
         # attempting to create a non-Stripe row is rejected by WITH CHECK.
