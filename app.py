@@ -157,6 +157,9 @@ with st.sidebar:
         st.session_state.audit = []
         st.session_state.edited_drafts = {}
         st.session_state.llm_drafts = {}
+        st.session_state.agent_runs = {}
+        st.session_state.agent_run_records = []
+        st.session_state.agent_run_snapshots = {}
         st.rerun()
     st.caption("SentinelFlow · Portfolio MVP")
 
@@ -450,6 +453,10 @@ elif page == "Agent orchestration":
         st.caption("Optional response model: configured" if api_key else "Optional response model: not configured; deterministic draft fallback active")
 
     workflow = st.session_state.agent_runs.get(selected_id)
+    latest_ticket_run = next((record for record in reversed(st.session_state.agent_run_records) if record.ticket_id == selected_id), None)
+    if latest_ticket_run and latest_ticket_run.status == "failed":
+        workflow = None
+        st.error(f"Latest workflow run failed ({latest_ticket_run.error_type or 'Unknown error'}). Inspect Agent observability for the run record.")
     if workflow:
         latest_run = next((record for record in reversed(st.session_state.agent_run_records) if record.ticket_id == selected_id and record.status == "completed"), None)
         if latest_run:
