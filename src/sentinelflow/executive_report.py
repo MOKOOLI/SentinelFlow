@@ -105,7 +105,6 @@ def build_executive_report(pack: dict[str, Any]) -> bytes:
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#C7D6E0")),
         ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.white),
-        ("ROUNDEDCORNERS", [3, 3, 3, 3]),
     ]))
     story.extend([kpi_table, Spacer(1, 3 * mm)])
 
