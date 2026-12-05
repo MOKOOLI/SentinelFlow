@@ -30,7 +30,7 @@ def _evidence():
 def test_certificate_contains_minimal_verified_evidence():
     chain, receipt = _evidence()
     certificate = build_audit_certificate(chain, receipt, issued_at_utc="2026-12-05T12:30:00Z")
-    assert certificate["audit_root"] == chain["chain_root"]
+    assert certificate["audit_root"] == "0x" + chain["chain_root"]
     assert certificate["checks"]["confirmation_threshold"] is True
     assert len(certificate["certificate_fingerprint_sha256"]) == 64
     assert "synthetic-ticket-001" not in json.dumps(certificate)
