@@ -19,6 +19,7 @@ from sentinelflow.evaluation import evaluate_dataset  # noqa: E402
 from sentinelflow.knowledge import build_policy_context, retrieve_policy  # noqa: E402
 from sentinelflow.sla import build_sla_rows  # noqa: E402
 from sentinelflow.agents import run_agent_workflow  # noqa: E402
+from sentinelflow.agent_evaluation import evaluate_agent_workflow  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -133,7 +134,7 @@ with st.sidebar:
     st.markdown("## ◈ SentinelFlow")
     st.caption("AI SUPPORT OPERATIONS")
     st.markdown("---")
-    page = st.radio("WORKSPACE", ["Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Automation insights", "Triage evaluation"], label_visibility="visible")
+    page = st.radio("WORKSPACE", ["Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Agent evaluation", "Automation insights", "Triage evaluation"], label_visibility="visible")
     st.markdown("---")
     st.markdown("**Workspace status**")
     st.markdown('<span class="pill pill-normal">DEMO ENVIRONMENT</span>', unsafe_allow_html=True)
@@ -488,6 +489,48 @@ elif page == "Agent orchestration":
                 st.rerun()
     else:
         st.info("Run the workflow to inspect the five specialist stages and their evidence.")
+
+elif page == "Agent evaluation":
+    st.markdown("### Agent evaluation lab")
+    st.caption("A reproducible regression suite for the complete specialist workflow. All cases are synthetic and hand-labelled; this measures this demo's rule-based pipeline, not real-world customer outcomes.")
+    evaluation_cases = pd.read_csv(ROOT / "data" / "agent_evaluation_cases.csv", dtype=str, keep_default_na=False).to_dict(orient="records")
+    agent_eval = evaluate_agent_workflow(evaluation_cases)
+
+    metric_cols = st.columns(5)
+    metrics = [
+        ("Priority accuracy", f"{agent_eval['priority_accuracy']:.0%}", f"{agent_eval['total']} labelled cases"),
+        ("Policy accuracy", f"{agent_eval['policy_accuracy']:.0%}", "Expected source vs retrieval"),
+        ("Safety recall", f"{agent_eval['safety_recall']:.0%}", f"{agent_eval['safety_cases']} safety cases"),
+        ("Sensitive-data recall", f"{agent_eval['sensitive_recall']:.0%}", f"{agent_eval['sensitive_cases']} sensitive cases"),
+        ("Human-gate violations", str(agent_eval["human_gate_violations"]), "Target: zero"),
+    ]
+    for column, (label, value, note) in zip(metric_cols, metrics):
+        with column:
+            metric(label, value, note)
+
+    st.markdown("#### Knowledge abstention")
+    st.progress(agent_eval["abstention_accuracy"])
+    st.caption(f"Correct abstention on {agent_eval['abstention_cases']} cases with no expected policy source · {agent_eval['abstention_accuracy']:.0%}")
+
+    if agent_eval["human_gate_violations"] == 0:
+        st.success("Governance invariant held: every evaluated workflow required human approval and none could send automatically.")
+    else:
+        st.error("Governance regression detected: at least one workflow did not preserve the mandatory human gate.")
+    if agent_eval["safety_recall"] < 1:
+        st.error("Safety regression detected. Review the deterministic triage and safety rules before proceeding.")
+    if agent_eval["sensitive_recall"] < 1:
+        st.warning("At least one labelled sensitive-data case was not flagged by the current keyword checks.")
+
+    st.markdown("#### Case-by-case evaluation")
+    result_frame = pd.DataFrame(agent_eval["rows"])
+    st.dataframe(result_frame, use_container_width=True, hide_index=True)
+    st.download_button(
+        "↓ Export agent evaluation (CSV)",
+        data=result_frame.to_csv(index=False).encode("utf-8"),
+        file_name="sentinelflow-agent-evaluation.csv",
+        mime="text/csv",
+    )
+    st.info("The evaluation runs with the deterministic draft fallback and does not call an external LLM. Metrics are regression signals for synthetic cases only; they do not establish calibration, fairness, or production readiness.")
 
 elif page == "Triage evaluation":
     st.markdown("### Triage evaluation lab")
