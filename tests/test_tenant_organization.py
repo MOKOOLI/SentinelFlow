@@ -50,15 +50,15 @@ def test_provision_verified_user_inserts_only_self_with_generated_id():
 
 def test_create_organization_creates_owner_and_audit_event():
     conn = Mock()
-    conn.execute.side_effect = [Result(), Result(), Result()]
+    conn.execute.side_effect = [Result(one=(USER,)), Result(), Result(), Result(), Result()]
     created = create_organization(
         conn, owner_user_id=USER, slug="Acme-Helpdesk", display_name="Acme Support"
     )
     assert created.slug == "acme-helpdesk"
     assert created.owner_user_id == USER
     UUID(created.tenant_id)
-    assert conn.execute.call_args_list[1].args[1] == (created.tenant_id, USER)
-    assert "organization_created" in conn.execute.call_args_list[2].args[0]
+    assert conn.execute.call_args_list[3].args[1] == (created.tenant_id, USER)
+    assert "organization_created" in conn.execute.call_args_list[4].args[0]
 
 
 @pytest.mark.parametrize("slug,name", [
@@ -91,7 +91,7 @@ def test_update_member_role_rejects_admin_actor_granting_admin():
 def test_set_member_status_blocks_self_suspension():
     conn = Mock()
     conn.execute.side_effect = [
-        Result(one=(TENANT,)), Result(one=("owner", USER)),
+        Result(one=(TENANT,)), Result(one=("owner", USER)), Result(one=(USER,)),
     ]
     with pytest.raises(TenantContextError, match="yourself"):
         set_member_status(conn, target_user_id=USER, status="suspended")
@@ -114,10 +114,13 @@ def test_transfer_ownership_demotes_current_owner_before_promoting_target():
 
 def test_list_members_maps_roles_and_statuses():
     conn = Mock()
-    conn.execute.return_value = Result(many=[
-        (USER, "a@example.com", "A", "owner", "active", None),
-        (OTHER, "b@example.com", "B", "analyst", "suspended", None),
-    ])
+    conn.execute.side_effect = [
+        Result(one=("owner", USER)),
+        Result(many=[
+            (USER, "a@example.com", "A", "owner", "active", None),
+            (OTHER, "b@example.com", "B", "analyst", "suspended", None),
+        ]),
+    ]
     members = list_members(conn)
     assert len(members) == 2
     assert members[0].role == Role.OWNER
