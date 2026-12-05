@@ -5,7 +5,8 @@ def test_stripe_worker_migration_uses_dedicated_non_bypass_role():
     migration = Path("migrations/20261205_008_billing_worker_rls.sql").read_text()
     assert "CREATE ROLE sf_billing_worker NOLOGIN NOBYPASSRLS" in migration
     assert "ALTER ROLE sf_billing_worker NOLOGIN NOBYPASSRLS" in migration
-    assert "BYPASSRLS" not in migration.replace("NOBYPASSRLS", "")
+    executable_sql = "\n".join(line for line in migration.splitlines() if not line.lstrip().startswith("--"))
+    assert "BYPASSRLS" not in executable_sql.replace("NOBYPASSRLS", "")
     assert "TO sf_billing_worker" in migration
     assert "TO sf_tenant_runtime" not in migration
 
