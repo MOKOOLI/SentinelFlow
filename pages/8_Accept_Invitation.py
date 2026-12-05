@@ -26,7 +26,12 @@ st.markdown(
 st.markdown("# ◈ Accept organization invitation")
 st.caption("Join a SentinelFlow workspace securely")
 
-if not oidc_configured(st.secrets) or not st.user.is_logged_in:
+try:
+    app_secrets = st.secrets
+except Exception:
+    app_secrets = {}
+
+if not oidc_configured(app_secrets) or not st.user.is_logged_in:
     st.error("Sign in with the email address that received the invitation.")
     st.stop()
 
