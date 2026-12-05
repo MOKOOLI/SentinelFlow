@@ -55,13 +55,17 @@ try:
         c.metric("Investigating", sum(case.status == "investigating" for case in cases))
         d.metric("Resolved", sum(case.status in {"resolved", "false_positive"} for case in cases))
         st.markdown('<div class="case-hero"><b>Investigation workspace</b><br><span style="color:#9bb0c2">Risk findings are stored per organization. Re-running detection does not overwrite existing case decisions.</span></div>', unsafe_allow_html=True)
-        if st.button("↻ Detect and register new findings", type="primary"):
-            events = load_detection_events(conn, hours=168)
-            snapshot = evaluate_threats(events)
-            created = sync_risk_findings(conn, snapshot.findings, opened_by=tenant_context.user_id)
-            conn.commit()
-            st.success(f"{created} new case(s) registered. Existing cases were preserved.")
-            st.rerun()
+        can_manage = tenant_context.role.value in {"owner", "admin", "auditor"}
+        if can_manage:
+            if st.button("↻ Detect and register new findings", type="primary"):
+                events = load_detection_events(conn, hours=168)
+                snapshot = evaluate_threats(events)
+                created = sync_risk_findings(conn, snapshot.findings, opened_by=tenant_context.user_id)
+                conn.commit()
+                st.success(f"{created} new case(s) registered. Existing cases were preserved.")
+                st.rerun()
+        else:
+            st.info("Read-only access: Analysts can review cases and history, but cannot create or change cases.")
         status_filter = st.selectbox("Filter cases", ["all", "open", "investigating", "resolved", "false_positive"])
         visible = [case for case in cases if status_filter == "all" or case.status == status_filter]
         if not visible:
@@ -73,23 +77,24 @@ try:
                 st.write(f"**Detected (UTC):** {case.detected_at.isoformat()}")
                 st.write(case.explanation)
                 st.info(f"Recommended action: {case.recommended_action}")
-                with st.form(f"case_form_{case.id}"):
-                    new_status = st.selectbox("Case status", ["open", "investigating", "resolved", "false_positive"], index=["open", "investigating", "resolved", "false_positive"].index(case.status))
-                    assignee = st.text_input("Assignee user UUID (optional)", value=case.assigned_to or "")
-                    note = st.text_area("Review note (optional, max 1000 characters)", max_chars=1000)
-                    submitted = st.form_submit_button("Save review")
-                if submitted:
-                    try:
-                        with __import__("psycopg").connect(database_url, connect_timeout=5) as write_conn:
-                            load_tenant_context(write_conn, verified_idp_subject=identity.subject, tenant_id=str(tenant_id))
-                            update_risk_case(write_conn, case_id=case.id, status=new_status, assigned_to=assignee.strip() or None, note=note.strip() or None)
-                            write_conn.commit()
-                        st.success("Review decision saved.")
-                        st.rerun()
-                    except PermissionError:
-                        st.error("Your role cannot update risk cases.")
-                    except (ValueError, LookupError, TenantContextError) as exc:
-                        st.error(str(exc))
+                if can_manage:
+                    with st.form(f"case_form_{case.id}"):
+                        new_status = st.selectbox("Case status", ["open", "investigating", "resolved", "false_positive"], index=["open", "investigating", "resolved", "false_positive"].index(case.status))
+                        assignee = st.text_input("Assignee user UUID (optional)", value=case.assigned_to or "")
+                        note = st.text_area("Review note (optional, max 1000 characters)", max_chars=1000)
+                        submitted = st.form_submit_button("Save review")
+                    if submitted:
+                        try:
+                            with __import__("psycopg").connect(database_url, connect_timeout=5) as write_conn:
+                                load_tenant_context(write_conn, verified_idp_subject=identity.subject, tenant_id=str(tenant_id))
+                                update_risk_case(write_conn, case_id=case.id, status=new_status, assigned_to=assignee.strip() or None, note=note.strip() or None)
+                                write_conn.commit()
+                            st.success("Review decision saved.")
+                            st.rerun()
+                        except PermissionError:
+                            st.error("Your role cannot update risk cases.")
+                        except (ValueError, LookupError, TenantContextError) as exc:
+                            st.error(str(exc))
                 history = list_case_history(conn, case_id=case.id)
                 with st.expander("Decision history"):
                     if not history:
