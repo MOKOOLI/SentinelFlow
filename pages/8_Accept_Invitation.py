@@ -58,14 +58,13 @@ if submitted:
     try:
         import psycopg
         with psycopg.connect(database_url, connect_timeout=5) as conn:
-            with conn:
-                accepted = accept_invitation(
-                    conn,
-                    verified_idp_subject=identity.subject,
-                    verified_email=identity.email,
-                    email_verified=claims.get("email_verified") is True,
-                    token=token,
-                )
+            accepted = accept_invitation(
+                conn,
+                verified_idp_subject=identity.subject,
+                verified_email=identity.email,
+                email_verified=claims.get("email_verified") is True,
+                token=token,
+            )
         st.success("Invitation accepted. Your organization membership is now active.")
         st.caption(f"Assigned role: {accepted.role.title()}")
         st.info("Return to the main SentinelFlow workspace and select your organization.")
