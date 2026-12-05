@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 import os
+import html
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -117,6 +118,7 @@ with st.sidebar:
         st.session_state.decisions = {}
         st.session_state.audit = []
         st.session_state.edited_drafts = {}
+        st.session_state.llm_drafts = {}
         st.rerun()
     st.caption("SentinelFlow · Portfolio MVP")
 
@@ -205,8 +207,8 @@ elif page == "Queue & review":
     with detail:
         st.markdown("#### Customer message")
         st.markdown(
-            f'<div class="ticket-card"><div class="muted">{selected.ticket_id} · {selected.channel} · {selected.customer}</div>'
-            f'<h3 style="margin:8px 0">{selected.subject}</h3><div style="color:#d5e0eb;line-height:1.6">{selected.message}</div></div>',
+            f'<div class="ticket-card"><div class="muted">{html.escape(selected.ticket_id)} · {html.escape(selected.channel)} · {html.escape(selected.customer)}</div>'
+            f'<h3 style="margin:8px 0">{html.escape(selected.subject)}</h3><div style="color:#d5e0eb;line-height:1.6">{html.escape(selected.message)}</div></div>',
             unsafe_allow_html=True,
         )
         st.markdown("#### Triage assessment")
@@ -227,6 +229,7 @@ elif page == "Queue & review":
             if st.button("✦ Generate AI-assisted draft", use_container_width=True, disabled=not bool(api_key)):
                 generated = generate_assisted_draft(selected, result, api_key, model=model_name)
                 st.session_state.llm_drafts[selected_id] = generated.text
+                st.session_state[f"draft_{selected_id}"] = generated.text
                 st.session_state.audit.append({"time": datetime.now(timezone.utc).isoformat(), "ticket": selected_id, "decision": "AI draft generated" if generated.source.startswith("AI-assisted") else "AI fallback", "note": generated.warning or generated.source})
                 st.rerun()
         with source_col:
