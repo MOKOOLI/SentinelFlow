@@ -192,10 +192,18 @@ from sentinelflow.provider_budget import (
     estimate_analysis_token_budget,
 )
 from sentinelflow.postgres_budget import PostgresBudgetGuard
+from sentinelflow.tenant_ai_plans import get_tenant_ai_plan
 
 st.markdown("### ◈ Secure AI Investigation Analysis")
 try:
-    ai_budget_policy = BudgetPolicy.from_env()
+    with psycopg.connect(database_url, connect_timeout=5) as plan_conn:
+        active_ai_plan = get_tenant_ai_plan(plan_conn, context)
+    if active_ai_plan is None or not active_ai_plan.external_ai_enabled:
+        raise BudgetGuardError("External AI is not enabled for this organization plan.")
+    if not active_ai_plan.allowed_models:
+        raise BudgetGuardError("This organization plan has no approved AI models.")
+    ai_allowed_models = active_ai_plan.allowed_models
+    ai_budget_policy = active_ai_plan.budget_policy()
     persistent_budget_guard = PostgresBudgetGuard(database_url)
     ai_budget_snapshot = persistent_budget_guard.snapshot(
         str(context.tenant_id), str(context.user_id), context.role, ai_budget_policy
@@ -207,9 +215,10 @@ try:
         f"{ai_budget_policy.token_budget_30d:,} reserved/used token units · "
         f"{ai_budget_snapshot['active_requests']}/{ai_budget_policy.max_concurrent} active"
     )
-except BudgetGuardError as exc:
+except (BudgetGuardError, Exception) as exc:
     ai_budget_policy = None
-    st.error(f"AI budget configuration is invalid. External requests are blocked: {exc}")
+    ai_allowed_models = ()
+    st.error(f"Organization AI plan or budget ledger is unavailable. External requests are blocked: {exc}")
 if not gateway_enabled():
     st.info("External AI analysis is disabled by the server feature flag. The deterministic investigation brief and local analyst chat remain available.")
 else:
@@ -223,6 +232,13 @@ else:
             "free-text explanations, notes, customer content, emails, and raw identities are excluded. "
             "Provider retention and data residency remain subject to your organization's provider agreement."
         )
+        if ai_budget_policy is None or not ai_allowed_models:
+            st.info("An active organization plan with at least one approved model is required before external AI can run.")
+        selected_ai_model = st.selectbox(
+            "Organization-approved AI model",
+            options=list(ai_allowed_models),
+            disabled=not ai_allowed_models,
+        ) if ai_allowed_models else None
         consent_key = f"sf_ai_consent_{brief.case_ref}"
         consent = st.checkbox(
             "I authorize one AI analysis request for this case using only the minimized evidence described above.",
@@ -233,11 +249,11 @@ else:
             "Run secure AI analysis",
             key=f"sf_ai_run_{brief.case_ref}",
             type="primary",
-            disabled=not consent,
+            disabled=(not consent or ai_budget_policy is None or selected_ai_model is None),
         ):
             try:
-                if ai_budget_policy is None:
-                    raise BudgetGuardError("AI budget policy is unavailable.")
+                if ai_budget_policy is None or selected_ai_model is None:
+                    raise BudgetGuardError("The organization plan does not permit an external AI request.")
                 reservation = persistent_budget_guard.reserve(
                     str(context.tenant_id),
                     str(context.user_id),
@@ -248,7 +264,7 @@ else:
                 analysis = None
                 try:
                     with st.spinner("Analyzing minimized evidence…"):
-                        analysis = generate_investigation_analysis(brief, api_key=provider_key)
+                        analysis = generate_investigation_analysis(brief, api_key=provider_key, model=selected_ai_model)
                 finally:
                     # If usage is unavailable or the request errors, charge the
                     # estimate rather than permitting unmetered retry loops.
