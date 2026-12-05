@@ -140,3 +140,40 @@ st.download_button(
     type="primary",
 )
 st.caption("No LLM call, external integration, automated containment, or case mutation is performed by this workspace.")
+
+
+from sentinelflow.investigation_chat import answer_investigation_question  # noqa: E402
+
+st.markdown("### ◈ Incident Investigation Chat")
+st.caption("Ask about evidence, information gaps, alternative explanations, next steps, or an executive summary.")
+chat_key = f"sf_investigation_chat_{brief.case_ref}"
+chat_history = st.session_state.setdefault(chat_key, [])
+
+for message in chat_history:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+        if message.get("refs"):
+            st.caption("Evidence references: " + ", ".join(message["refs"]))
+        if message.get("caveat"):
+            st.caption("Scope: " + message["caveat"])
+
+question = st.chat_input(
+    "Ask a question about this incident…",
+    key=f"sf_investigation_question_{brief.case_ref}",
+    max_chars=500,
+)
+if question:
+    try:
+        answer = answer_investigation_question(question, brief)
+        chat_history.append({"role": "user", "content": question})
+        chat_history.append({
+            "role": "assistant",
+            "content": answer.answer,
+            "refs": answer.evidence_refs,
+            "caveat": answer.caveat,
+        })
+        st.rerun()
+    except ValueError as exc:
+        st.warning(str(exc))
+
+st.caption("This is deterministic evidence-linked Q&A, not a connected LLM. Answers are limited to the current case brief; no external service receives tenant data.")
