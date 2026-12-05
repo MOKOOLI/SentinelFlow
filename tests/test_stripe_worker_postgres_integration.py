@@ -90,6 +90,24 @@ def test_worker_is_provider_scoped_and_can_process_verified_events():
         ).fetchall()
         assert receipt_rows == [("stripe",)] or receipt_rows == []
 
+
+        # Print effective column ACLs to CI logs before exercising ON CONFLICT.
+        acl = conn.execute(
+            """
+            SELECT
+              has_column_privilege('sf_billing_worker', 'public.sf_tenant_subscriptions', 'tenant_id', 'SELECT'),
+              has_column_privilege('sf_billing_worker', 'public.sf_tenant_subscriptions', 'provider_code', 'SELECT'),
+              has_column_privilege('sf_billing_worker', 'public.sf_tenant_subscriptions', 'provider_subscription_ref', 'INSERT'),
+              has_column_privilege('sf_billing_worker', 'public.sf_tenant_subscriptions', 'plan_code', 'INSERT'),
+              has_column_privilege('sf_billing_worker', 'public.sf_tenant_subscriptions', 'status', 'INSERT'),
+              has_column_privilege('sf_billing_worker', 'public.sf_tenant_subscriptions', 'provider_subscription_ref', 'UPDATE'),
+              has_column_privilege('sf_billing_worker', 'public.sf_tenant_subscriptions', 'plan_code', 'UPDATE'),
+              has_column_privilege('sf_billing_worker', 'public.sf_tenant_subscriptions', 'updated_at', 'UPDATE')
+            """
+        ).fetchone()
+        print("subscription_worker_column_acl", acl)
+        assert all(acl), acl
+
         # SELECT FOR UPDATE and the narrow UPDATE grant are both exercised by
         # the same event processor used by the webhook worker.
         checkout = {
