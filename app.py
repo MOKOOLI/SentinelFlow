@@ -18,6 +18,7 @@ from sentinelflow.llm_assist import generate_assisted_draft  # noqa: E402
 from sentinelflow.evaluation import evaluate_dataset  # noqa: E402
 from sentinelflow.knowledge import build_policy_context, retrieve_policy  # noqa: E402
 from sentinelflow.sla import build_sla_rows  # noqa: E402
+from sentinelflow.agents import run_agent_workflow  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -132,7 +133,7 @@ with st.sidebar:
     st.markdown("## ◈ SentinelFlow")
     st.caption("AI SUPPORT OPERATIONS")
     st.markdown("---")
-    page = st.radio("WORKSPACE", ["Command center", "SLA command center", "Queue & review", "Knowledge base", "Automation insights", "Triage evaluation"], label_visibility="visible")
+    page = st.radio("WORKSPACE", ["Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Automation insights", "Triage evaluation"], label_visibility="visible")
     st.markdown("---")
     st.markdown("**Workspace status**")
     st.markdown('<span class="pill pill-normal">DEMO ENVIRONMENT</span>', unsafe_allow_html=True)
@@ -412,6 +413,81 @@ elif page == "Knowledge base":
             st.write(match["response_guidance"])
         else:
             st.warning("No sufficiently relevant policy found. No policy-based answer should be generated.")
+
+elif page == "Agent orchestration":
+    st.markdown("### Multi-agent orchestration")
+    st.caption("A traceable sequence of specialist workflow stages. Deterministic agents handle triage, policy retrieval, and governance; only the optional response stage can call an LLM provider.")
+    selected_id = st.selectbox("Select ticket for agent workflow", [t.ticket_id for t in tickets], key="agent_ticket_select")
+    selected = next(t for t in tickets if t.ticket_id == selected_id)
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    model_name = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini"
+    c1, c2 = st.columns([1, 1])
+    with c1:
+        if st.button("▶ Run agent workflow", use_container_width=True):
+            workflow = run_agent_workflow(selected, api_key=api_key or None, model=model_name)
+            st.session_state.agent_runs[selected_id] = workflow
+            st.session_state.audit.append({
+                "time": datetime.now(timezone.utc).isoformat(),
+                "ticket": selected_id,
+                "decision": "Agent workflow completed",
+                "note": f"{len(workflow.steps)} stages · {workflow.draft_source} · human approval required",
+            })
+            st.rerun()
+    with c2:
+        st.caption("Optional response model: configured" if api_key else "Optional response model: not configured; deterministic draft fallback active")
+
+    workflow = st.session_state.agent_runs.get(selected_id)
+    if workflow:
+        m1, m2, m3, m4 = st.columns(4)
+        with m1: metric("Workflow stages", str(len(workflow.steps)), "Traceable specialist stages")
+        with m2: metric("Priority", workflow.priority, workflow.intent)
+        with m3: metric("Policy source", workflow.policy_id or "None", "Abstained if no match")
+        with m4: metric("Auto-send", "Disabled", "Human approval always required")
+
+        if workflow.risk_flags:
+            st.warning("Governance flags: " + " · ".join(workflow.risk_flags))
+        else:
+            st.info("No additional deterministic risk pattern detected. Human approval is still mandatory.")
+
+        st.markdown("#### Agent execution trace")
+        for index, step in enumerate(workflow.steps, start=1):
+            with st.expander(f"{index}. {step.agent} · {step.status.replace('_', ' ').upper()}", expanded=index in (2, 3, 5)):
+                st.write(step.summary)
+                st.markdown("**Evidence and reasoning**")
+                for evidence in step.evidence:
+                    st.markdown(f"- {evidence}")
+                st.markdown("**Structured output**")
+                st.json(step.output)
+
+        st.markdown("#### Human review gate")
+        st.caption("The workflow cannot send messages or approve its own output. Review and edit the draft before recording a local decision.")
+        edited = st.text_area("Orchestrated response draft", value=workflow.draft, height=280, key=f"agent_draft_{selected_id}")
+        st.caption(f"Draft source: {workflow.draft_source} · Policy reference: {workflow.policy_id or 'No matching policy'}")
+        left, right = st.columns(2)
+        with left:
+            if st.button("✓ Approve reviewed draft", key=f"agent_approve_{selected_id}", use_container_width=True):
+                st.session_state.edited_drafts[selected_id] = edited
+                st.session_state.decisions[selected_id] = "Approved"
+                st.session_state.audit.append({
+                    "time": datetime.now(timezone.utc).isoformat(),
+                    "ticket": selected_id,
+                    "decision": "Agent draft approved",
+                    "note": "Human reviewer approved the edited draft locally; no message was sent.",
+                })
+                st.rerun()
+        with right:
+            if st.button("↗ Escalate to human lead", key=f"agent_escalate_{selected_id}", use_container_width=True):
+                st.session_state.edited_drafts[selected_id] = edited
+                st.session_state.decisions[selected_id] = "Escalated"
+                st.session_state.audit.append({
+                    "time": datetime.now(timezone.utc).isoformat(),
+                    "ticket": selected_id,
+                    "decision": "Agent workflow escalated",
+                    "note": "Human reviewer escalated the ticket; no message was sent.",
+                })
+                st.rerun()
+    else:
+        st.info("Run the workflow to inspect the five specialist stages and their evidence.")
 
 elif page == "Triage evaluation":
     st.markdown("### Triage evaluation lab")
