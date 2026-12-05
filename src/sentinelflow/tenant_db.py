@@ -10,6 +10,16 @@ from uuid import UUID
 from sentinelflow.tenant_access import Role
 
 
+def set_identity_subject(conn, *, idp_subject: str) -> None:
+    """Set a verified OIDC subject for the initial self-user lookup."""
+    if not isinstance(idp_subject, str) or not idp_subject.strip() or len(idp_subject) > 512:
+        raise ValueError("Invalid verified identity subject.")
+    conn.execute(
+        "SELECT set_config('app.idp_subject', %s, true)",
+        (idp_subject.strip(),),
+    )
+
+
 def set_tenant_context(conn, *, user_id: str, tenant_id: str, role: Role) -> None:
     """Set trusted RLS claims for the current transaction using bound parameters."""
     try:
