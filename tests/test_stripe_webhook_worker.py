@@ -49,14 +49,14 @@ class FakeConnection:
             return Result(row=self.existing)
         if "SELECT provider_customer_ref" in sql:
             return Result(row=self.account)
+        if "SELECT tenant_id::text FROM public.sf_billing_invoices" in sql:
+            return Result(row=(self.invoice_owner,) if self.invoice_owner else None)
         if "SELECT tenant_id::text" in sql:
             return Result(rows=[(TENANT,)] if self.account else [])
         if "SELECT plan_code" in sql:
             return Result(row=self.subscription)
         if "SELECT provider_code FROM public.sf_tenant_subscriptions" in sql:
             return Result(row=(self.subscription_provider,) if self.subscription is not None or self.subscription_provider != "stripe" else None)
-        if "SELECT tenant_id::text FROM public.sf_billing_invoices" in sql:
-            return Result(row=(self.invoice_owner,) if self.invoice_owner else None)
         if "UPDATE public.sf_tenant_billing_accounts" in sql:
             return Result(row=(1,))
         if "INSERT INTO public.sf_tenant_subscriptions" in sql or "INSERT INTO public.sf_billing_invoices" in sql:
