@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from sentinelflow.auth_gate import oidc_configured, validate_identity_claims  # noqa: E402
 from sentinelflow.evidence_pack import build_evidence_pack, verify_evidence_pack  # noqa: E402
+from sentinelflow.executive_report import build_executive_report  # noqa: E402
 from sentinelflow.risk_cases import list_risk_cases  # noqa: E402
 from sentinelflow.tenant_audit import list_audit_events  # noqa: E402
 from sentinelflow.tenant_context import TenantContextError, load_tenant_context  # noqa: E402
@@ -28,7 +29,7 @@ div[data-testid="stMetric"] {background:#102236;border:1px solid #28465c;padding
 """, unsafe_allow_html=True)
 
 st.markdown("# ◈ Evidence & Compliance Center")
-st.caption("Privacy-minimized evidence snapshots · exportable reporting · SHA-256 integrity check")
+st.caption("Privacy-minimized evidence snapshots · executive PDF reporting · SHA-256 integrity check")
 st.markdown(
     '<div class="evidence-hero"><b>Prepare an auditable snapshot of organizational security activity</b><br>'
     '<span style="color:#9db1c3">Combine recorded tenant security events and persistent risk-case metadata into a portable evidence package. Sensitive identifiers and free-text notes are excluded.</span></div>',
@@ -111,14 +112,25 @@ try:
     for item in pack["coverage"]["excluded"]:
         st.markdown(f"- {item}")
 
-    st.download_button(
-        "↓ Export verified evidence package (JSON)",
-        data=json.dumps(pack, ensure_ascii=False, indent=2).encode("utf-8"),
-        file_name="sentinelflow-evidence-pack.json",
-        mime="application/json",
-        type="primary",
-        use_container_width=True,
-    )
+    col_json, col_pdf = st.columns(2)
+    with col_json:
+        st.download_button(
+            "↓ Export evidence package (JSON)",
+            data=json.dumps(pack, ensure_ascii=False, indent=2).encode("utf-8"),
+            file_name="sentinelflow-evidence-pack.json",
+            mime="application/json",
+            type="primary",
+            use_container_width=True,
+        )
+    with col_pdf:
+        pdf_bytes = build_executive_report(pack)
+        st.download_button(
+            "↓ Download executive report (PDF)",
+            data=pdf_bytes,
+            file_name="sentinelflow-executive-security-report.pdf",
+            mime="application/pdf",
+            use_container_width=True,
+        )
 except TenantContextError:
     st.error("Your verified organization membership does not permit evidence access.")
     st.stop()
@@ -130,4 +142,4 @@ st.warning(
     "Integrity limitation: SHA-256 detects changes to this exported snapshot but does not prove who created it, "
     "when it existed, or that it was anchored on a blockchain. This is not a digital signature or compliance certification."
 )
-st.caption("The package is generated on demand from existing tenant-scoped records. No new database tables, migrations, background jobs, external integrations or production configuration changes are introduced.")
+st.caption("The report is an operational management summary, not a legal opinion, independent audit or regulatory attestation. It is generated on demand from existing tenant-scoped records; no new database tables, migrations, background jobs, external integrations or production configuration changes are introduced.")
