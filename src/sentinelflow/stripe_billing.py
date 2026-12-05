@@ -90,6 +90,13 @@ def create_sandbox_checkout_session(
     Tenant ID and email must come from the verified Owner's tenant context and
     stored billing profile, never from browser-submitted identity fields.
     """
+    if not settings.secret_key.startswith("sk_test_"):
+        raise StripeBillingError("Stripe sandbox is disabled: a test-mode secret key is required.")
+    if not settings.webhook_secret.startswith("whsec_"):
+        raise StripeBillingError("Stripe webhook signing secret is not configured.")
+    app_origin = urlparse(settings.public_app_url)
+    if app_origin.scheme != "https" or not app_origin.netloc or app_origin.username or app_origin.password:
+        raise StripeBillingError("A valid HTTPS public application URL is required.")
     tenant_ref = _tenant_uuid(tenant_id)
     if plan_code not in settings.price_ids:
         raise StripeBillingError("The requested plan is not available for sandbox checkout.")
