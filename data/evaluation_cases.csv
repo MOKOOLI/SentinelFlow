@@ -1,0 +1,16 @@
+ticket_id,channel,subject,message,expected_intent,expected_priority
+EV-001,Email,Brake failure reported,"The brakes are not working and I am afraid to drive.",Safety concern,Critical
+EV-002,Phone,Smoke from engine,"There is smoke coming from the engine and I need help.",Safety concern,Critical
+EV-003,Web,Vehicle feels unsafe,"I was injured after a vehicle incident and need assistance.",Safety concern,Critical
+EV-004,Email,Service appointment,"I need to book routine maintenance for next week.",Service & maintenance,Normal
+EV-005,Web,Oil service,"Can I schedule an oil change and technician inspection?",Service & maintenance,Normal
+EV-006,Phone,Double charge,"I was charged twice and need a refund review.",Billing & payment,High
+EV-007,Email,Invoice copy,"Please send instructions for getting my invoice receipt.",Billing & payment,Normal
+EV-008,Web,Delivery tracking,"My shipment is late and I need an update today.",Delivery & order status,High
+EV-009,Email,Order status,"Can you share the tracking information for my order?",Delivery & order status,Normal
+EV-010,Web,Test drive,"Is the hybrid vehicle available for a test drive?",Vehicle availability,Normal
+EV-011,Phone,Inventory question,"Do you have this model in stock?",Vehicle availability,Normal
+EV-012,Email,Visit booking,"I would like to schedule an appointment for Friday.",Appointment request,Normal
+EV-013,Web,General documents,"Which documents should I bring to my visit?",General inquiry,Normal
+EV-014,Email,Vehicle breakdown,"My car has broken down and I am stranded.",Service & maintenance,High
+EV-015,Email,General complaint,"I am disappointed with the communication so far.",General inquiry,Normal
