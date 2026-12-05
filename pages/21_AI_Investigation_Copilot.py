@@ -32,7 +32,7 @@ st.markdown(
     '<p style="color:#a9bdce;margin:8px 0 0">Build a structured case brief, inspect the event timeline, test alternative explanations and export a review-ready report.</p></div>',
     unsafe_allow_html=True,
 )
-st.info("Privacy mode: this release uses a deterministic local analysis engine. Tenant audit data is not sent to an external AI provider. The workspace does not make an automated verdict.")
+st.info("The investigation brief and analyst chat are generated locally. A separate external AI analysis is available only when explicitly enabled by an operator and individually authorized by the analyst. No automated verdict or containment action is made.")
 
 try:
     app_secrets = st.secrets
@@ -139,7 +139,7 @@ st.download_button(
     mime="text/markdown",
     type="primary",
 )
-st.caption("No LLM call, external integration, automated containment, or case mutation is performed by this workspace.")
+st.caption("No automated containment or case mutation is performed. External AI analysis is a separate opt-in action requiring the server feature flag, a server-side provider key, and per-request analyst consent.")
 
 
 from sentinelflow.investigation_chat import answer_investigation_question  # noqa: E402
@@ -184,6 +184,7 @@ from sentinelflow.investigation_gateway import (
     gateway_enabled,
     generate_investigation_analysis,
 )
+from sentinelflow.model_governance import record_governance_run
 
 st.markdown("### ◈ Secure AI Investigation Analysis")
 if not gateway_enabled():
@@ -213,9 +214,14 @@ else:
         ):
             try:
                 with st.spinner("Analyzing minimized evidence…"):
-                    st.session_state[run_key] = generate_investigation_analysis(
-                        brief, api_key=provider_key
+                    analysis = generate_investigation_analysis(brief, api_key=provider_key)
+                    st.session_state[run_key] = analysis
+                    governance_key = f"sf_ai_governance_runs_{context.tenant_id}"
+                    governance_records = list(st.session_state.get(governance_key, []))
+                    governance_records.append(
+                        record_governance_run(analysis, evidence_count=len(brief.evidence))
                     )
+                    st.session_state[governance_key] = governance_records[-200:]
             except InvestigationGatewayError as exc:
                 st.error(str(exc))
         ai_result = st.session_state.get(run_key)

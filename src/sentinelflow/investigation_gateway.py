@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -29,6 +30,10 @@ class InvestigationAIResult:
     recommended_checks: tuple[str, ...]
     provider_model: str
     evidence_refs: tuple[str, ...]
+    latency_ms: float = 0.0
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    evidence_count: int = 0
 
 
 def gateway_enabled(environ: dict[str, str] | None = None) -> bool:
@@ -165,6 +170,7 @@ def generate_investigation_analysis(
         "No tools, code, external actions, or recommendations to automatically contain users. "
         "Keep the output concise and suitable for human review."
     )
+    started = time.perf_counter()
     try:
         if client is None:
             from openai import OpenAI
@@ -180,7 +186,22 @@ def generate_investigation_analysis(
             ],
         )
         content = response.choices[0].message.content
-        return _validate_response(content, valid_refs, model.strip())
+        result = _validate_response(content, valid_refs, model.strip())
+        usage = getattr(response, "usage", None)
+        prompt_tokens = getattr(usage, "prompt_tokens", None) if usage is not None else None
+        completion_tokens = getattr(usage, "completion_tokens", None) if usage is not None else None
+        return InvestigationAIResult(
+            summary=result.summary,
+            findings=result.findings,
+            information_gaps=result.information_gaps,
+            recommended_checks=result.recommended_checks,
+            provider_model=result.provider_model,
+            evidence_refs=result.evidence_refs,
+            latency_ms=round(max(0.0, time.perf_counter() - started) * 1000, 3),
+            input_tokens=prompt_tokens if isinstance(prompt_tokens, int) and prompt_tokens >= 0 else None,
+            output_tokens=completion_tokens if isinstance(completion_tokens, int) and completion_tokens >= 0 else None,
+            evidence_count=len(valid_refs),
+        )
     except InvestigationGatewayError:
         raise
     except Exception as exc:
