@@ -18,6 +18,7 @@ Support teams spend time classifying messages, identifying urgent cases, writing
 - **Human-in-the-loop review:** approve locally, edit, or escalate.
 - **Operational visibility:** queue metrics, priority distribution, review decisions, and CSV triage export.
 - **Triage evaluation lab:** a 15-case synthetic labelled regression set with intent accuracy, priority accuracy, safety recall, critical false-negative count, and case-by-case comparisons.
+- **Policy knowledge base:** deterministic keyword retrieval over clearly synthetic policy examples, with source IDs, matched terms, reviewer-controlled draft enrichment, and abstention when no relevant source is found.
 - **Audit trail:** session-level record of human decisions.
 - **Safety boundary:** safety-related messages are marked Critical and directed to a qualified human.
 
@@ -81,7 +82,8 @@ GitHub Actions runs the test suite on pushes to main / feature branches and pull
 
 - [x] Optional LLM adapter with structured output checks and deterministic fallback
 - [x] Synthetic triage evaluation harness and safety regression checks
-- [ ] Policy-grounded retrieval with approved company knowledge sources
+- [x] Demo policy retrieval with source attribution and safe abstention (synthetic content only)
+- [ ] Production policy ingestion, versioning, access control, and approval workflow
 - [ ] Persistent audit events and role-based access
 - [ ] Tenant isolation and secure retention/deletion controls
 - [ ] CRM, email, and messaging connectors behind explicit authorization
