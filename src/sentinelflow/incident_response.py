@@ -85,7 +85,7 @@ def rank_active_cases(cases: tuple[RiskCase, ...] | list[RiskCase]) -> tuple[Ris
         key=lambda case: (
             severity_rank.get(str(case.severity).lower(), 3),
             -int(case.risk_score),
-            case.updated_at,
+            -case.updated_at.timestamp(),
         ),
     ))
 

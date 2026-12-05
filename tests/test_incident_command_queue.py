@@ -59,3 +59,10 @@ def test_empty_queue_summary_is_zeroed():
         "active": 0, "high": 0, "medium": 0, "low": 0,
         "unassigned": 0, "investigating": 0,
     }
+
+
+def test_rank_active_cases_uses_newest_update_as_tiebreaker():
+    older = case("older", "high", 85, age_minutes=60)
+    newer = case("newer", "high", 85, age_minutes=5)
+    ranked = rank_active_cases([older, newer])
+    assert [item.id for item in ranked] == ["newer", "older"]
