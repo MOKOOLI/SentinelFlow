@@ -135,6 +135,16 @@ def update_tenant_ai_plan(
         raise PlanPolicyError("Only the organization Owner can change AI plans and quotas.")
     if not isinstance(plan, TenantAIPlan):
         raise PlanPolicyError("A validated tenant plan is required.")
+    plan = validate_plan(
+        plan_code=plan.plan_code,
+        max_requests=plan.max_requests,
+        window_seconds=plan.window_seconds,
+        token_budget_30d=plan.token_budget_30d,
+        max_concurrent=plan.max_concurrent,
+        external_ai_enabled=plan.external_ai_enabled,
+        allowed_models=plan.allowed_models,
+        model_catalog=configured_model_catalog(),
+    )
     set_tenant_context(
         conn, user_id=context.user_id, tenant_id=context.tenant_id, role=context.role
     )
