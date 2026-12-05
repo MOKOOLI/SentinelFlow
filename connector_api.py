@@ -178,8 +178,11 @@ async def ingest_ticket(
         response.headers["X-SentinelFlow-Idempotent-Replay"] = "true"
         return {"accepted": True, "duplicate": True, "workflow": None}
     if receipt == "processing":
-        response.headers["Retry-After"] = "5"
-        raise HTTPException(status_code=409, detail="This event is already being processed; retry later.")
+        raise HTTPException(
+            status_code=409,
+            detail="This event is already being processed; retry later.",
+            headers={"Retry-After": "5"},
+        )
 
     ticket = Ticket(
         ticket_id=payload.ticket_id,
