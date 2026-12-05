@@ -25,6 +25,7 @@ from sentinelflow.observability import (  # noqa: E402
     make_replay_snapshot, run_observed_workflow, ticket_from_snapshot,
 )
 from sentinelflow.persistence import database_status, list_recent_runs  # noqa: E402
+from sentinelflow.readiness import build_readiness_report  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -145,7 +146,7 @@ with st.sidebar:
     st.markdown("## ◈ SentinelFlow")
     st.caption("AI SUPPORT OPERATIONS")
     st.markdown("---")
-    page = st.radio("WORKSPACE", ["Executive overview", "Enterprise pilot", "Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Agent evaluation", "Agent observability", "Automation insights", "Triage evaluation"], label_visibility="visible")
+    page = st.radio("WORKSPACE", ["Executive overview", "Enterprise pilot", "Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Agent evaluation", "Agent observability", "Integration readiness", "Automation insights", "Triage evaluation"], label_visibility="visible")
     st.markdown("---")
     st.markdown("**Workspace status**")
     st.markdown('<span class="pill pill-normal">DEMO ENVIRONMENT</span>', unsafe_allow_html=True)
@@ -803,6 +804,52 @@ elif page == "Triage evaluation":
     else:
         st.error("A safety case was not classified as Critical. Review the rules before using this build.")
     st.info("This is a small synthetic regression set. It does not establish real-world accuracy, fairness, calibration, or production readiness.")
+
+elif page == "Integration readiness":
+    st.markdown("### Integration readiness center")
+    st.caption("A configuration and dependency checklist for the pilot connector. Secret values are never displayed.")
+
+    readiness = build_readiness_report(os.environ, database_status())
+    db = readiness["database"]
+    top1, top2, top3 = st.columns(3)
+    with top1:
+        metric("Configuration checks", f"{readiness['configured_count']}/{readiness['total_count']}", "Presence only · values remain hidden")
+    with top2:
+        metric("Neon connection", "Available" if db["available"] else ("Configured" if db["configured"] else "Missing"), "Live SELECT 1 check from this app")
+    with top3:
+        metric("Webhook smoke test", "Ready" if readiness["ready_for_signed_webhook_smoke_test"] else "Blocked", "Requires endpoint, signing secret and reachable database")
+
+    st.markdown("#### Environment configuration")
+    rows = []
+    for item in readiness["checks"]:
+        rows.append({
+            "Component": item["name"],
+            "Environment key": item["key"],
+            "Presence": "Configured" if item["configured"] else "Missing",
+            "Purpose": item["purpose"],
+        })
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+    if db["available"]:
+        st.success("The application can reach the configured Neon database.")
+    elif db["configured"]:
+        st.warning(f"Neon is configured but the connection check failed ({db['error_type'] or 'unknown error'}). No connection details are shown.")
+    else:
+        st.info("Neon is not configured in this application environment yet.")
+
+    if readiness["ready_for_signed_webhook_smoke_test"]:
+        st.success("Configuration prerequisites are present. The signed webhook smoke test can now be run against the configured endpoint.")
+    else:
+        st.warning("The signed webhook smoke test remains blocked until DATABASE_URL, SENTINELFLOW_WEBHOOK_SECRET, SENTINELFLOW_WEBHOOK_URL are configured and Neon is reachable.")
+
+    st.markdown("#### Pilot safety boundaries")
+    st.markdown(
+        "- This page checks configuration presence, not credential validity for the webhook secret.\n"
+        "- Workspace ID is a namespace, not authenticated tenant isolation.\n"
+        "- The webhook endpoint accepts inbound events only; no customer-facing messages are sent.\n"
+        "- Provider-specific CRM adapters, OAuth, server-side RBAC, rate limiting, and production security review remain outstanding."
+    )
+    st.caption("For security, this page never renders raw environment values, connection strings, or signing secrets.")
 
 else:
     st.markdown("### Automation insights")
