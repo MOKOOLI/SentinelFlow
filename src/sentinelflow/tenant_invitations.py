@@ -69,6 +69,13 @@ def create_invitation(
     safe_role = _role(role)
     if isinstance(expires_in_hours, bool) or not 1 <= expires_in_hours <= 336:
         raise ValueError("Invitation expiry must be between 1 and 336 hours.")
+    actor = conn.execute(
+        "SELECT current_setting('app.role', true)"
+    ).fetchone()
+    if not actor or actor[0] not in {"owner", "admin"}:
+        raise TenantContextError("Member administration is not permitted.")
+    if actor[0] == "admin" and safe_role not in {"analyst", "auditor"}:
+        raise TenantContextError("Admins can invite only Analysts and Auditors.")
     token = secrets.token_urlsafe(32)
     digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
     expires_at = datetime.now(timezone.utc) + timedelta(hours=expires_in_hours)

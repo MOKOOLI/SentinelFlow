@@ -22,7 +22,7 @@ class Result:
 
 def test_create_invitation_stores_digest_not_raw_token_and_audits():
     conn = Mock()
-    conn.execute.side_effect = [Result(one=(INVITATION_ID,)), Result()]
+    conn.execute.side_effect = [Result(one=("owner",)), Result(one=(INVITATION_ID,)), Result()]
     invitation = create_invitation(
         conn,
         email="  Analyst@Example.com ",
@@ -30,15 +30,15 @@ def test_create_invitation_stores_digest_not_raw_token_and_audits():
         created_by=USER_ID,
         expires_in_hours=48,
     )
-    insert_sql = conn.execute.call_args_list[0].args[0]
-    params = conn.execute.call_args_list[0].args[1]
+    insert_sql = conn.execute.call_args_list[1].args[0]
+    params = conn.execute.call_args_list[1].args[1]
     assert invitation.email == "analyst@example.com"
     assert invitation.role == "analyst"
     assert invitation.token not in params
     assert len(params[2]) == 64
     assert params[2] != invitation.token
     assert "token_digest" in insert_sql
-    assert conn.execute.call_count == 2
+    assert conn.execute.call_count == 3
 
 
 @pytest.mark.parametrize("role", ["owner", "superuser", ""])
@@ -60,6 +60,18 @@ def test_create_invitation_rejects_invalid_expiry_and_email():
     with pytest.raises(ValueError):
         create_invitation(conn, email="not-an-email", role="analyst", created_by=USER_ID)
     conn.execute.assert_not_called()
+
+
+
+def test_admin_cannot_create_admin_invitation():
+    conn = Mock()
+    conn.execute.return_value = Result(one=("admin",))
+    with pytest.raises(TenantContextError, match="only Analysts and Auditors"):
+        create_invitation(
+            conn, email="new-admin@example.com", role="admin",
+            created_by=USER_ID,
+        )
+    assert conn.execute.call_count == 1
 
 
 def test_accept_invitation_activates_membership_and_audits_without_returning_token():
