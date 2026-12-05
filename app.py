@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import html
-import sys
 import os
-import html
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
