@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import io
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -96,6 +95,8 @@ if "decisions" not in st.session_state:
     st.session_state.decisions = {}
 if "audit" not in st.session_state:
     st.session_state.audit = []
+if "edited_drafts" not in st.session_state:
+    st.session_state.edited_drafts = {}
 
 with st.sidebar:
     st.markdown("## ◈ SentinelFlow")
@@ -111,6 +112,7 @@ with st.sidebar:
         st.session_state.tickets = to_tickets(load_demo())
         st.session_state.decisions = {}
         st.session_state.audit = []
+        st.session_state.edited_drafts = {}
         st.rerun()
     st.caption("SentinelFlow · Portfolio MVP")
 
@@ -183,6 +185,7 @@ elif page == "Queue & review":
                     st.session_state.tickets = new_tickets
                     st.session_state.decisions = {}
                     st.session_state.audit = []
+                    st.session_state.edited_drafts = {}
                     st.rerun()
             except Exception as exc:
                 st.error(f"Could not load CSV: {exc}")
@@ -191,7 +194,7 @@ elif page == "Queue & review":
     selected_id = st.selectbox("Select ticket", ticket_ids)
     selected = next(t for t in tickets if t.ticket_id == selected_id)
     result = triages[selected_id]
-    draft = draft_response(selected, result)
+    draft = st.session_state.edited_drafts.get(selected_id, draft_response(selected, result))
 
     detail, recommendation = st.columns([1.05, 1])
     with detail:
@@ -215,17 +218,20 @@ elif page == "Queue & review":
         c1, c2 = st.columns(2)
         with c1:
             if st.button("✓ Approve draft", use_container_width=True, disabled=st.session_state.decisions.get(selected_id) == "Approved"):
+                st.session_state.edited_drafts[selected_id] = edited
                 st.session_state.decisions[selected_id] = "Approved"
-                st.session_state.audit.append({"time": datetime.now(timezone.utc).isoformat(), "ticket": selected_id, "decision": "Approved", "note": "Human reviewer approved the local draft."})
+                st.session_state.audit.append({"time": datetime.now(timezone.utc).isoformat(), "ticket": selected_id, "decision": "Approved", "note": "Human reviewer approved the edited local draft."})
                 st.rerun()
         with c2:
             if st.button("↗ Escalate", use_container_width=True, disabled=st.session_state.decisions.get(selected_id) == "Escalated"):
+                st.session_state.edited_drafts[selected_id] = edited
                 st.session_state.decisions[selected_id] = "Escalated"
                 st.session_state.audit.append({"time": datetime.now(timezone.utc).isoformat(), "ticket": selected_id, "decision": "Escalated", "note": "Human reviewer escalated the ticket."})
                 st.rerun()
         if st.button("Save edited draft to session", use_container_width=True):
-            st.session_state.audit.append({"time": datetime.now(timezone.utc).isoformat(), "ticket": selected_id, "decision": "Draft edited", "note": "Edited draft retained in current session only."})
-            st.success("Edit recorded in the session audit log.")
+            st.session_state.edited_drafts[selected_id] = edited
+            st.session_state.audit.append({"time": datetime.now(timezone.utc).isoformat(), "ticket": selected_id, "decision": "Draft edited", "note": "Edited draft saved in the current session only."})
+            st.success("Edited draft saved in this session.")
 
     if st.session_state.audit:
         st.markdown("#### Session audit trail")
