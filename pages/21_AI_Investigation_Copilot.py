@@ -185,8 +185,28 @@ from sentinelflow.investigation_gateway import (
     generate_investigation_analysis,
 )
 from sentinelflow.model_governance import record_governance_run
+from sentinelflow.provider_budget import (
+    BudgetGuardError,
+    BudgetPolicy,
+    actual_token_usage,
+    budget_guard,
+    estimate_analysis_token_budget,
+)
 
 st.markdown("### ◈ Secure AI Investigation Analysis")
+try:
+    ai_budget_policy = BudgetPolicy.from_env()
+    ai_budget_snapshot = budget_guard.snapshot(str(context.tenant_id), ai_budget_policy)
+    st.caption(
+        f"Tenant guard · {ai_budget_snapshot['requests_in_window']}/{ai_budget_policy.max_requests} "
+        f"requests per {ai_budget_policy.window_seconds}s · "
+        f"{ai_budget_snapshot['tokens_used_30d'] + ai_budget_snapshot['tokens_reserved']:,}/"
+        f"{ai_budget_policy.token_budget_30d:,} reserved/used token units · "
+        f"{ai_budget_snapshot['active_requests']}/{ai_budget_policy.max_concurrent} active"
+    )
+except BudgetGuardError as exc:
+    ai_budget_policy = None
+    st.error(f"AI budget configuration is invalid. External requests are blocked: {exc}")
 if not gateway_enabled():
     st.info("External AI analysis is disabled by the server feature flag. The deterministic investigation brief and local analyst chat remain available.")
 else:
@@ -213,16 +233,29 @@ else:
             disabled=not consent,
         ):
             try:
-                with st.spinner("Analyzing minimized evidence…"):
-                    analysis = generate_investigation_analysis(brief, api_key=provider_key)
-                    st.session_state[run_key] = analysis
-                    governance_key = f"sf_ai_governance_runs_{context.tenant_id}"
-                    governance_records = list(st.session_state.get(governance_key, []))
-                    governance_records.append(
-                        record_governance_run(analysis, evidence_count=len(brief.evidence))
-                    )
-                    st.session_state[governance_key] = governance_records[-200:]
-            except InvestigationGatewayError as exc:
+                if ai_budget_policy is None:
+                    raise BudgetGuardError("AI budget policy is unavailable.")
+                reservation = budget_guard.reserve(
+                    str(context.tenant_id),
+                    estimate_analysis_token_budget(brief),
+                    ai_budget_policy,
+                )
+                analysis = None
+                try:
+                    with st.spinner("Analyzing minimized evidence…"):
+                        analysis = generate_investigation_analysis(brief, api_key=provider_key)
+                finally:
+                    # If usage is unavailable or the request errors, charge the
+                    # estimate rather than permitting unmetered retry loops.
+                    budget_guard.settle(reservation, actual_token_usage(analysis) if analysis is not None else None)
+                st.session_state[run_key] = analysis
+                governance_key = f"sf_ai_governance_runs_{context.tenant_id}"
+                governance_records = list(st.session_state.get(governance_key, []))
+                governance_records.append(
+                    record_governance_run(analysis, evidence_count=len(brief.evidence))
+                )
+                st.session_state[governance_key] = governance_records[-200:]
+            except (InvestigationGatewayError, BudgetGuardError) as exc:
                 st.error(str(exc))
         ai_result = st.session_state.get(run_key)
         if ai_result is not None:
