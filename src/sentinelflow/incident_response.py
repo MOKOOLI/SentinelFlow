@@ -74,3 +74,30 @@ def build_response_plan(case: RiskCase) -> ResponsePlan | None:
         priority="Review",
         steps=_MEDIUM_STEPS,
     )
+
+
+def rank_active_cases(cases: tuple[RiskCase, ...] | list[RiskCase]) -> tuple[RiskCase, ...]:
+    """Return open cases ordered by severity, score, then most recently updated."""
+    active = [case for case in cases if case.status not in {"resolved", "false_positive"}]
+    severity_rank = {"high": 0, "medium": 1, "low": 2}
+    return tuple(sorted(
+        active,
+        key=lambda case: (
+            severity_rank.get(str(case.severity).lower(), 3),
+            -int(case.risk_score),
+            case.updated_at,
+        ),
+    ))
+
+
+def summarize_queue(cases: tuple[RiskCase, ...] | list[RiskCase]) -> dict[str, int]:
+    """Summarize active queue counts without mutating case records."""
+    active = rank_active_cases(cases)
+    return {
+        "active": len(active),
+        "high": sum(str(case.severity).lower() == "high" for case in active),
+        "medium": sum(str(case.severity).lower() == "medium" for case in active),
+        "low": sum(str(case.severity).lower() == "low" for case in active),
+        "unassigned": sum(case.assigned_to is None for case in active),
+        "investigating": sum(case.status == "investigating" for case in active),
+    }
