@@ -15,6 +15,7 @@ SentinelFlow is designed to demonstrate more than a chatbot integration: it conn
 - [Cross-industry operating model and pilot KPI framework](docs/industry-adaptation.md)
 - [Architecture and decision boundaries](docs/architecture.md)
 - [Integration readiness and deployment checklist](docs/integration-readiness.md)
+- [n8n signed webhook integration guide](integrations/n8n/README.md)
 
 ## Why it matters
 
