@@ -5,9 +5,7 @@ authenticated connector caller. It never sends customer-facing messages.
 """
 from __future__ import annotations
 
-import json
 import os
-import re
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -64,6 +62,7 @@ def _claim_event(event_id: str, raw_body: bytes) -> str:
                     workspace_id TEXT NOT NULL,
                     event_ref TEXT NOT NULL,
                     payload_sha256 TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'processing' CHECK (status IN ('processing', 'completed', 'failed')),
                     received_at_utc TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                     PRIMARY KEY (workspace_id, event_ref)
                 )
@@ -82,18 +81,41 @@ def _claim_event(event_id: str, raw_body: bytes) -> str:
                 return "new"
             existing = conn.execute(
                 """
-                SELECT payload_sha256 FROM connector_event_receipts
+                SELECT payload_sha256, status FROM connector_event_receipts
                 WHERE workspace_id = %s AND event_ref = %s
                 """,
                 (workspace_id, event_ref),
             ).fetchone()
             if existing and existing[0] == digest:
+                if existing[1] == "failed":
+                    conn.execute(
+                        """
+                        UPDATE connector_event_receipts SET status = 'processing', received_at_utc = NOW()
+                        WHERE workspace_id = %s AND event_ref = %s
+                        """,
+                        (workspace_id, event_ref),
+                    )
+                    return "retry"
                 return "duplicate"
             raise HTTPException(status_code=409, detail="Event ID was already used with a different payload.")
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Idempotency store unavailable ({type(exc).__name__}).") from None
+
+
+def _mark_event(event_id: str, status: str) -> None:
+    if status not in {"completed", "failed"}:
+        raise ValueError("Invalid connector receipt status.")
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    with psycopg.connect(database_url, connect_timeout=5) as conn:
+        conn.execute(
+            """
+            UPDATE connector_event_receipts SET status = %s
+            WHERE workspace_id = %s AND event_ref = %s
+            """,
+            (status, _workspace_id(), event_reference(_workspace_id(), event_id)),
+        )
 
 
 @app.get("/health")
@@ -147,7 +169,9 @@ async def ingest_ticket(
     )
     run_record, workflow = run_observed_workflow(ticket, api_key=None)
     if workflow is None:
+        _mark_event(x_sentinelflow_event_id, "failed")
         raise HTTPException(status_code=500, detail="Workflow execution failed; inspect operational telemetry.")
+    _mark_event(x_sentinelflow_event_id, "completed")
     return {
         "accepted": True,
         "duplicate": False,
