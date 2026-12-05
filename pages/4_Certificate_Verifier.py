@@ -13,6 +13,9 @@ from sentinelflow.certificate_verifier import (  # noqa: E402
     MAX_CERTIFICATE_BYTES,
     verify_certificate_payload,
 )
+from sentinelflow.receipt_consensus import verify_certificate_live  # noqa: E402
+from sentinelflow.chain_verifier import ChainVerificationError  # noqa: E402
+import os  # noqa: E402
 
 st.set_page_config(
     page_title="Certificate Verification | SentinelFlow",
@@ -85,9 +88,34 @@ else:
             st.markdown("### Verification scope")
             st.warning(result["limitation"])
             st.caption(
-                "This is an offline file-integrity check. It does not contact an RPC provider, "
-                "independently re-check the live blockchain, authenticate the issuer, or establish "
-                "current finality. The embedded fingerprint is not a digital signature."
+                "Offline verification checks file integrity only. The embedded fingerprint is not "
+                "a digital signature and does not authenticate the issuer."
             )
+            st.markdown("### Live blockchain re-verification")
+            rpc_urls = [
+                item.strip()
+                for item in os.getenv("SENTINELFLOW_BASE_SEPOLIA_RPC_URLS", "").split(",")
+                if item.strip()
+            ]
+            if len(rpc_urls) < 2:
+                st.info(
+                    "Live verification is not configured. An operator must configure two "
+                    "HTTPS Base Sepolia RPC endpoints with distinct hostnames."
+                )
+            elif st.button("Run live read-only verification", type="primary"):
+                try:
+                    live = verify_certificate_live(rpc_urls, json.loads(raw.decode("utf-8")))
+                    if live["verified"]:
+                        st.success("Live verification confirmed by both RPC providers.")
+                    else:
+                        st.error(f'Live verification not confirmed: {live["status"]}')
+                    a, b, c = st.columns(3)
+                    a.metric("Providers responded", live["providers_responded"])
+                    b.metric("Providers failed", live["providers_failed"])
+                    c.metric("Live status", live["status"].replace("_", " ").title())
+                    st.json(live["observations"])
+                    st.warning(live["limitation"])
+                except (ChainVerificationError, ValueError, TypeError, KeyError) as exc:
+                    st.error(f"Live verification could not complete: {exc}")
         except (ValueError, TypeError, KeyError) as exc:
             st.error(f"Certificate could not be verified: {exc}")
