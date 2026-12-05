@@ -49,7 +49,7 @@ def evaluate_sla(
     due = received + target
     elapsed = max((current - received).total_seconds() / 60, 0)
     remaining = (due - current).total_seconds() / 60
-    progress = min(max(elapsed / target.total_seconds() * 60, 0), 100)
+    progress = min(max(elapsed / (target.total_seconds() / 60) * 100, 0), 100)
 
     if remaining <= 0:
         status = "Breached"
