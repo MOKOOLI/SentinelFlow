@@ -181,10 +181,12 @@ def test_worker_is_provider_scoped_and_can_process_verified_events(monkeypatch):
         finally:
             monkeypatch.undo()
 
+        conn.execute("RESET ROLE")
         assert conn.execute(
             "SELECT provider_invoice_ref, status, amount_paid_minor "
             "FROM public.sf_billing_invoices WHERE provider_invoice_ref = 'in_http_postgres_integration'"
         ).fetchone() == ("in_http_postgres_integration", "paid", 4900)
+        conn.execute("SET ROLE sf_billing_worker")
 
         # A filtered UPDATE of Paddle rows is harmless (zero rows); an INSERT
         # attempting to create a non-Stripe row is rejected by WITH CHECK.
