@@ -177,3 +177,64 @@ if question:
         st.warning(str(exc))
 
 st.caption("This is deterministic evidence-linked Q&A, not a connected LLM. Answers are limited to the current case brief; no external service receives tenant data.")
+
+
+from sentinelflow.investigation_gateway import (
+    InvestigationGatewayError,
+    gateway_enabled,
+    generate_investigation_analysis,
+)
+
+st.markdown("### ◈ Secure AI Investigation Analysis")
+if not gateway_enabled():
+    st.info("External AI analysis is disabled by the server feature flag. The deterministic investigation brief and local analyst chat remain available.")
+else:
+    provider_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not provider_key:
+        st.warning("The AI feature flag is enabled, but the server-side provider key is not configured.")
+    else:
+        st.warning(
+            "Optional external processing: if you consent below, SentinelFlow sends a minimized "
+            "structured payload to the configured AI provider. Case titles, case IDs, actor references, "
+            "free-text explanations, notes, customer content, emails, and raw identities are excluded. "
+            "Provider retention and data residency remain subject to your organization's provider agreement."
+        )
+        consent_key = f"sf_ai_consent_{brief.case_ref}"
+        consent = st.checkbox(
+            "I authorize one AI analysis request for this case using only the minimized evidence described above.",
+            key=consent_key,
+        )
+        run_key = f"sf_ai_result_{brief.case_ref}"
+        if st.button(
+            "Run secure AI analysis",
+            key=f"sf_ai_run_{brief.case_ref}",
+            type="primary",
+            disabled=not consent,
+        ):
+            try:
+                with st.spinner("Analyzing minimized evidence…"):
+                    st.session_state[run_key] = generate_investigation_analysis(
+                        brief, api_key=provider_key
+                    )
+            except InvestigationGatewayError as exc:
+                st.error(str(exc))
+        ai_result = st.session_state.get(run_key)
+        if ai_result is not None:
+            st.markdown("**AI-generated summary — verify before relying on it**")
+            st.write(ai_result.summary)
+            st.markdown("**Evidence-linked findings**")
+            for finding in ai_result.findings:
+                st.markdown("- " + finding["claim"])
+                st.caption(
+                    "Evidence: " + (", ".join(finding["evidence_refs"]) or "No direct evidence reference")
+                )
+            st.markdown("**Information gaps**")
+            for item in ai_result.information_gaps:
+                st.markdown("- " + item)
+            st.markdown("**Recommended human checks**")
+            for item in ai_result.recommended_checks:
+                st.markdown("- " + item)
+            st.caption(
+                f"Provider model: {ai_result.provider_model}. This output is untrusted decision support; "
+                "evidence references are checked against the current brief, but factual claims still require analyst verification."
+            )
