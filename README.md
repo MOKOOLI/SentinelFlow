@@ -14,6 +14,7 @@ Support teams spend time classifying messages, identifying urgent cases, writing
 - **Intent classification:** safety, service, billing, delivery, vehicle availability, appointment, and general inquiry.
 - **Priority and sentiment signals:** Critical / High / Normal, with readable reasons.
 - **Response drafting:** conservative editable drafts that avoid inventing account details or promises.
+- **Optional LLM assistance:** when `OPENAI_API_KEY` is configured, a model can propose a structured editable draft; deterministic triage remains authoritative and failures fall back locally.
 - **Human-in-the-loop review:** approve locally, edit, or escalate.
 - **Operational visibility:** queue metrics, priority distribution, review decisions, and CSV triage export.
 - **Audit trail:** session-level record of human decisions.
@@ -31,6 +32,17 @@ source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
 pip install -r requirements.txt
 streamlit run app.py
 ```
+
+## Optional AI-assisted drafting
+
+Set these variables in your deployment environment (or local shell):
+
+```bash
+OPENAI_API_KEY=your_key
+OPENAI_MODEL=gpt-4.1-mini
+```
+
+The key is optional. Without it, the local rules-based draft continues to work. The AI action only generates an editable suggestion; it cannot approve, send, or change ticket priority. Safety cases retain deterministic Critical routing, and invalid model output falls back to the local draft. Never commit a real API key.
 
 ## Architecture
 
@@ -66,7 +78,8 @@ GitHub Actions runs the test suite on pushes to main / feature branches and pull
 
 ## Roadmap
 
-- [ ] Optional LLM adapter with schema validation, policy-grounded retrieval, and deterministic fallback
+- [x] Optional LLM adapter with structured output checks and deterministic fallback
+- [ ] Policy-grounded retrieval with approved company knowledge sources
 - [ ] Persistent audit events and role-based access
 - [ ] Tenant isolation and secure retention/deletion controls
 - [ ] CRM, email, and messaging connectors behind explicit authorization

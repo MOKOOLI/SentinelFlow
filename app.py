@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import sys
+import os
+import html
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -11,6 +13,7 @@ ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from sentinelflow.engine import Ticket, classify_ticket, draft_response  # noqa: E402
+from sentinelflow.llm_assist import generate_assisted_draft  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -95,6 +98,8 @@ if "decisions" not in st.session_state:
     st.session_state.decisions = {}
 if "audit" not in st.session_state:
     st.session_state.audit = []
+if "llm_drafts" not in st.session_state:
+    st.session_state.llm_drafts = {}
 if "edited_drafts" not in st.session_state:
     st.session_state.edited_drafts = {}
 
@@ -113,6 +118,7 @@ with st.sidebar:
         st.session_state.decisions = {}
         st.session_state.audit = []
         st.session_state.edited_drafts = {}
+        st.session_state.llm_drafts = {}
         st.rerun()
     st.caption("SentinelFlow · Portfolio MVP")
 
@@ -185,6 +191,7 @@ elif page == "Queue & review":
                     st.session_state.tickets = new_tickets
                     st.session_state.decisions = {}
                     st.session_state.audit = []
+                    st.session_state.llm_drafts = {}
                     st.session_state.edited_drafts = {}
                     st.rerun()
             except Exception as exc:
@@ -200,8 +207,8 @@ elif page == "Queue & review":
     with detail:
         st.markdown("#### Customer message")
         st.markdown(
-            f'<div class="ticket-card"><div class="muted">{selected.ticket_id} · {selected.channel} · {selected.customer}</div>'
-            f'<h3 style="margin:8px 0">{selected.subject}</h3><div style="color:#d5e0eb;line-height:1.6">{selected.message}</div></div>',
+            f'<div class="ticket-card"><div class="muted">{html.escape(selected.ticket_id)} · {html.escape(selected.channel)} · {html.escape(selected.customer)}</div>'
+            f'<h3 style="margin:8px 0">{html.escape(selected.subject)}</h3><div style="color:#d5e0eb;line-height:1.6">{html.escape(selected.message)}</div></div>',
             unsafe_allow_html=True,
         )
         st.markdown("#### Triage assessment")
@@ -213,6 +220,22 @@ elif page == "Queue & review":
         st.info(result.recommended_action)
     with recommendation:
         st.markdown("#### Suggested response")
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        model_name = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini"
+        if selected_id in st.session_state.llm_drafts:
+            draft = st.session_state.llm_drafts[selected_id]
+        ai_col, source_col = st.columns([1, 1])
+        with ai_col:
+            if st.button("✦ Generate AI-assisted draft", use_container_width=True, disabled=not bool(api_key)):
+                generated = generate_assisted_draft(selected, result, api_key, model=model_name)
+                st.session_state.llm_drafts[selected_id] = generated.text
+                st.session_state[f"draft_{selected_id}"] = generated.text
+                st.session_state.audit.append({"time": datetime.now(timezone.utc).isoformat(), "ticket": selected_id, "decision": "AI draft generated" if generated.source.startswith("AI-assisted") else "AI fallback", "note": generated.warning or generated.source})
+                st.rerun()
+        with source_col:
+            st.caption("AI provider configured" if api_key else "AI key not configured")
+        if not api_key:
+            st.caption("Add OPENAI_API_KEY to deployment secrets to enable model-assisted drafting. Local drafts remain available.")
         edited = st.text_area("Editable draft · review before use", value=draft, height=260, key=f"draft_{selected_id}")
         st.caption("This is a draft only. SentinelFlow does not send messages.")
         c1, c2 = st.columns(2)
