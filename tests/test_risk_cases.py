@@ -63,6 +63,7 @@ def test_assignee_must_be_active_tenant_member():
     assignee = str(uuid4())
     conn = context()
     conn.execute.side_effect = [
+        Mock(fetchone=Mock(return_value=(1,))),
         Mock(fetchone=Mock(return_value=None)),
     ]
     with pytest.raises(ValueError):
