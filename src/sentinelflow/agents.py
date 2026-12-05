@@ -129,7 +129,7 @@ def run_agent_workflow(
     steps.append(AgentStep(
         agent="Knowledge Agent",
         status=policy_status,
-        summary="Retrieved a traceable policy source." if policy else "Abstained: no sufficiently relevant policy source was found.",
+        summary="Retrieved a traceable policy source." if policy else "Abstained: No sufficiently relevant policy source was found.",
         evidence=policy_evidence,
         output=policy_output,
     ))
