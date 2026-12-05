@@ -12,6 +12,7 @@ SentinelFlow is designed to demonstrate more than a chatbot integration: it conn
 
 - [Employer showcase and case study](docs/employer-showcase.md)
 - [4-minute interview demo script](docs/interview-demo-script.md)
+- [Cross-industry operating model and pilot KPI framework](docs/industry-adaptation.md)
 - [Architecture and decision boundaries](docs/architecture.md)
 
 ## Why it matters
