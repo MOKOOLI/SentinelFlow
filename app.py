@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,6 +12,7 @@ ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from sentinelflow.engine import Ticket, classify_ticket, draft_response  # noqa: E402
+from sentinelflow.validation import validate_ticket_frame  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -62,10 +64,7 @@ def load_demo() -> pd.DataFrame:
 
 
 def to_tickets(frame: pd.DataFrame) -> list[Ticket]:
-    required = {"ticket_id", "customer", "channel", "subject", "message"}
-    missing = required - set(frame.columns)
-    if missing:
-        raise ValueError("Missing required columns: " + ", ".join(sorted(missing)))
+    frame = validate_ticket_frame(frame)
     tickets = []
     for _, row in frame.iterrows():
         tickets.append(
@@ -179,7 +178,9 @@ elif page == "Queue & review":
         uploaded = st.file_uploader("Upload CSV", type=["csv"], key="ticket_csv")
         if uploaded is not None:
             try:
-                imported = pd.read_csv(uploaded).fillna("")
+                if uploaded.size > 5 * 1024 * 1024:
+                    raise ValueError("CSV exceeds the 5 MB demo upload limit.")
+                imported = pd.read_csv(uploaded, dtype=str, keep_default_na=False)
                 new_tickets = to_tickets(imported)
                 if st.button("Load uploaded queue"):
                     st.session_state.tickets = new_tickets
@@ -200,8 +201,8 @@ elif page == "Queue & review":
     with detail:
         st.markdown("#### Customer message")
         st.markdown(
-            f'<div class="ticket-card"><div class="muted">{selected.ticket_id} · {selected.channel} · {selected.customer}</div>'
-            f'<h3 style="margin:8px 0">{selected.subject}</h3><div style="color:#d5e0eb;line-height:1.6">{selected.message}</div></div>',
+            f'<div class="ticket-card"><div class="muted">{html.escape(selected.ticket_id)} · {html.escape(selected.channel)} · {html.escape(selected.customer)}</div>'
+            f'<h3 style="margin:8px 0">{html.escape(selected.subject)}</h3><div style="color:#d5e0eb;line-height:1.6">{html.escape(selected.message)}</div></div>',
             unsafe_allow_html=True,
         )
         st.markdown("#### Triage assessment")
