@@ -14,6 +14,7 @@ from sentinelflow.auth_gate import oidc_configured, validate_identity_claims  # 
 from sentinelflow.model_governance import set_review_status, summarize_governance_runs  # noqa: E402
 from sentinelflow.tenant_access import Role  # noqa: E402
 from sentinelflow.tenant_context import TenantContextError, load_tenant_context  # noqa: E402
+from sentinelflow.provider_budget import BudgetGuardError, BudgetPolicy, budget_guard  # noqa: E402
 
 st.set_page_config(page_title="AI Governance Center | SentinelFlow", page_icon="◈", layout="wide")
 st.markdown("""
@@ -67,6 +68,24 @@ except Exception:
 if context.role not in {Role.OWNER, Role.ADMIN, Role.AUDITOR}:
     st.error("AI governance access is limited to Owner, Admin, and Auditor roles.")
     st.stop()
+
+st.markdown("### Provider budget & rate guard")
+try:
+    policy = BudgetPolicy.from_env()
+    budget = budget_guard.snapshot(str(context.tenant_id), policy)
+    b1, b2, b3 = st.columns(3)
+    b1.metric("Requests in rate window", f'{budget["requests_in_window"]}/{policy.max_requests}')
+    b2.metric(
+        "30-day token units",
+        f'{budget["tokens_used_30d"] + budget["tokens_reserved"]:,}/{policy.token_budget_30d:,}',
+    )
+    b3.metric("Active requests", f'{budget["active_requests"]}/{policy.max_concurrent}')
+    st.caption(
+        f'Rate window: {policy.window_seconds}s. These are token units, not monetary cost. '
+        "The current ledger is process-local and resets on worker restart; it is not a distributed hard cap."
+    )
+except BudgetGuardError as exc:
+    st.error(f"Budget policy configuration is invalid: {exc}")
 
 st.markdown("### Operational overview")
 st.info("Governance records are session-scoped and contain operational metadata only. They are not persisted to Neon. Missing runs are not replaced with synthetic telemetry.")
