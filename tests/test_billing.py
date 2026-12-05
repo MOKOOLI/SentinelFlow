@@ -25,14 +25,19 @@ class FakeConnection:
         self.calls = []
     def execute(self, query, params=()):
         self.calls.append((query, params))
+        matched = (
+            "FROM public.sf_tenant_billing_accounts" in query
+            or "FROM public.sf_billing_invoices" in query
+        )
+        row = self.rows.pop(0) if matched and self.rows else None
         class Result:
-            def __init__(self, row):
-                self.row = row
+            def __init__(self, value):
+                self.value = value
             def fetchone(self):
-                return self.row
+                return self.value
             def fetchall(self):
-                return self.row or []
-        return Result(self.rows.pop(0) if self.rows else None)
+                return self.value or []
+        return Result(row)
 
 
 def test_billing_access_is_owner_only():
