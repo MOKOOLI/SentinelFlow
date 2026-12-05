@@ -28,6 +28,7 @@ from sentinelflow.observability import (  # noqa: E402
 from sentinelflow.persistence import database_status, list_recent_runs  # noqa: E402
 from sentinelflow.readiness import build_readiness_report  # noqa: E402
 from sentinelflow.integrity import build_hash_chain, verify_hash_chain  # noqa: E402
+from sentinelflow.auth_gate import oidc_configured, validate_identity_claims  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -72,6 +73,45 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+
+# Optional OIDC login gate. Without credentials, this remains a synthetic demo.
+try:
+    _app_secrets = st.secrets
+except Exception:
+    _app_secrets = {}
+
+OIDC_ENABLED = oidc_configured(_app_secrets)
+if OIDC_ENABLED:
+    if not st.user.is_logged_in:
+        st.markdown(
+            """
+            <div class="hero">
+              <div class="eyebrow">SECURE WORKSPACE ACCESS</div>
+              <div class="hero-title">Sign in to SentinelFlow</div>
+              <div class="hero-sub">Authenticate with your organization's identity provider to continue.</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.button("Continue with secure sign-in", on_click=st.login, type="primary")
+        st.caption("Protected by OpenID Connect. No password is stored by SentinelFlow.")
+        st.stop()
+
+    try:
+        _identity = validate_identity_claims(st.user.to_dict())
+    except (TypeError, ValueError):
+        st.error("Your sign-in session could not be validated. Please sign in again.")
+        st.button("Sign out", on_click=st.logout)
+        st.stop()
+
+    st.sidebar.success(
+        f"Signed in · {_identity.display_name or _identity.email or 'Verified user'}"
+    )
+    st.sidebar.button("Sign out", on_click=st.logout, use_container_width=True)
+    st.sidebar.caption("Identity verified · Tenant membership is a separate authorization step")
+else:
+    st.sidebar.info("Public synthetic demo · OIDC is not configured")
 
 
 def load_demo() -> pd.DataFrame:
