@@ -12,8 +12,9 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from sentinelflow.tenant_access import Role
 from sentinelflow.tenant_context import TenantContextError
-from sentinelflow.tenant_db import set_identity_subject
+from sentinelflow.tenant_db import set_identity_subject, set_tenant_context
 
 _ALLOWED_ROLES = frozenset({"admin", "auditor", "analyst"})
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
@@ -160,6 +161,9 @@ def accept_invitation(
 
     invitation_id, tenant_id, role = map(str, invitation)
     _role(role)
+    set_tenant_context(
+        conn, user_id=user_id, tenant_id=tenant_id, role=Role(role)
+    )
     conn.execute(
         """
         UPDATE public.sf_tenant_invitations
