@@ -1,0 +1,33 @@
+name: Solidity contract tests
+
+on:
+  pull_request:
+    paths:
+      - "contracts/**"
+      - "test-solidity/**"
+      - "foundry.toml"
+      - ".github/workflows/solidity.yml"
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "fix/**"
+    paths:
+      - "contracts/**"
+      - "test-solidity/**"
+      - "foundry.toml"
+      - ".github/workflows/solidity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  foundry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: Run Solidity tests
+        run: forge test -vvv
