@@ -57,3 +57,19 @@ USING (
     AND accepted_by::text = current_setting('app.user_id', true)
     AND lower(email) = current_setting('app.verified_email', true)
 );
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'sf_invitation_acceptance_pair_check'
+          AND conrelid = 'public.sf_tenant_invitations'::regclass
+    ) THEN
+        ALTER TABLE public.sf_tenant_invitations
+        ADD CONSTRAINT sf_invitation_acceptance_pair_check
+        CHECK (
+            (accepted_at IS NULL AND accepted_by IS NULL)
+            OR (accepted_at IS NOT NULL AND accepted_by IS NOT NULL)
+        );
+    END IF;
+END $$;
