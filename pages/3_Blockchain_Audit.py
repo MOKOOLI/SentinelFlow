@@ -17,6 +17,7 @@ from sentinelflow.chain_verifier import (  # noqa: E402
     verify_deployment,
 )
 from sentinelflow.integrity import build_hash_chain, verify_hash_chain  # noqa: E402
+from sentinelflow.anchor_reader import verify_onchain_root  # noqa: E402
 
 st.set_page_config(
     page_title="Blockchain Audit | SentinelFlow",
@@ -153,6 +154,51 @@ elif not (rpc_configured and contract_configured):
     )
 else:
     st.caption("Configuration is present. Run the read-only verification when ready.")
+
+st.markdown("## On-chain root verification")
+st.caption("Compare an opaque batch commitment with the root returned directly by the registry. This is a read-only operation.")
+batch_id = st.text_input(
+    "Opaque batch ID (32-byte hex)",
+    placeholder="0x + 64 hexadecimal characters",
+    help="Use the exact batch ID that was submitted to the registry. Never enter customer data.",
+)
+if st.button(
+    "⌕ Compare local root with on-chain root",
+    disabled=not (rpc_configured and contract_configured and chain_check["valid"] and bool(chain["entries"])),
+):
+    try:
+        result = verify_onchain_root(
+            rpc_url, contract_address, batch_id, "0x" + chain["chain_root"]
+        )
+        st.session_state["onchain_root_check"] = result
+    except ChainVerificationError as exc:
+        st.session_state["onchain_root_check"] = {"error": str(exc)}
+
+root_check = st.session_state.get("onchain_root_check")
+if root_check:
+    if root_check.get("error"):
+        st.error(f"Root comparison blocked: {root_check['error']}")
+    else:
+        r1, r2, r3 = st.columns(3)
+        with r1:
+            metric_card("Batch anchored", "YES" if root_check["anchored"] else "NO", "Contract view response")
+        with r2:
+            metric_card("Root comparison", "MATCH" if root_check["matches"] else "MISMATCH", "Exact bytes32 equality")
+        with r3:
+            metric_card("Verification mode", "READ ONLY", "No signing or transaction")
+        st.write({
+            "Batch ID": root_check["batch_id"],
+            "Expected local root": root_check["expected_root"],
+            "On-chain root": root_check["onchain_root"],
+            "Network": root_check["network"],
+            "Chain ID": root_check["chain_id"],
+        })
+        if root_check["matches"]:
+            st.success("The on-chain root matches the current local audit chain root.")
+        elif root_check["anchored"]:
+            st.error("The batch is anchored, but its on-chain root does not match the current local chain.")
+        else:
+            st.warning("The registry does not report this batch as anchored.")
 
 st.markdown("## Anchor lifecycle")
 st.markdown(
