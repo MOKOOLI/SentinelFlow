@@ -33,7 +33,7 @@ Support teams spend time classifying messages, identifying urgent cases, writing
 - **SLA command center:** illustrative priority-based first-response targets, breach / at-risk / on-track / unknown states, a prioritized queue, and CSV export. Missing timestamps remain unknown; bundled demo timestamps are generated per session.
 - **Multi-agent orchestration:** five auditable specialist stages for intake, deterministic triage, policy retrieval, response drafting, and safety/governance review. Only the optional response stage can use the LLM adapter; automatic sending is always disabled.
 - **Agent evaluation lab:** a synthetic labelled regression set measuring priority and policy accuracy, safety and sensitive-data recall, policy abstention, and human-gate invariants, with case-level CSV export.
-- **Agent observability & replay:** session-scoped run telemetry, execution history, stage status timeline, output fingerprints, failure capture, CSV export, and replay from a session-only ticket snapshot.
+- **Agent observability & replay:** session-scoped replay snapshots plus optional Neon-backed durable run metadata, execution history, stage status timeline, output fingerprints, failure capture, and CSV export. Durable records omit raw ticket text and drafts.
 - **Audit trail:** session-level record of human decisions.
 - **Safety boundary:** safety-related messages are marked Critical and directed to a qualified human.
 
@@ -78,7 +78,7 @@ See [docs/architecture.md](docs/architecture.md) for the design and safety bound
 - The demo uses synthetic examples. Imported data is processed in the active app session.
 - No customer-facing message is sent. Approval is a local review decision only.
 - No CRM, email, WhatsApp, or ticketing integration is configured.
-- No authentication, tenant isolation, durable database, or production security controls are included.
+- Optional Neon persistence stores privacy-minimized workflow metadata only. The configured workspace key is not authentication or verified tenant isolation. No OIDC/SSO, server-side RBAC, tenant row-level security, or production security review is included.
 - Do not upload real customer personal, financial, or sensitive data.
 
 These boundaries are explicit by design: the MVP shows a working workflow without overstating production readiness.
@@ -104,8 +104,9 @@ GitHub Actions runs the test suite on pushes to main / feature branches and pull
 - [x] Session-scoped agent run observability, failure capture, output fingerprints, and replay
 - [ ] Business-hours calendars, holiday rules, SLA pause/resume events, and approved contractual targets
 - [ ] Production policy ingestion, versioning, access control, and approval workflow
-- [ ] Persistent audit events and role-based access
-- [ ] Tenant isolation and secure retention/deletion controls
+- [x] Privacy-minimizing persistent workflow-run metadata in Neon (when DATABASE_URL is configured)
+- [ ] OIDC/SSO, server-side role-based access, verified tenant isolation, and retention/deletion controls
+- [ ] Database row-level security, tenant isolation, and secure retention/deletion controls
 - [ ] CRM, email, and messaging connectors behind explicit authorization
 - [ ] Monitoring, evaluation dataset, and triage quality metrics
 
@@ -130,3 +131,8 @@ These controls improve the safety of the portfolio demo; they do not make the
 application suitable for production customer data. Authentication, durable
 storage, tenant isolation, retention controls, and security review are still
 required before handling real support records.
+
+
+## Neon audit persistence
+
+Set `DATABASE_URL` to a Neon PostgreSQL connection string and optionally set `SENTINELFLOW_WORKSPACE_ID` to a server-side workspace label. The app creates its audit table automatically. Only hashed ticket references and workflow metadata are stored; raw ticket content, customer names, drafts, and stage summaries are excluded. If the database is unavailable, workflow execution continues and persistence falls back to session-only history. See [enterprise pilot foundation](docs/enterprise-pilot-foundation.md). The workspace label is not an authentication mechanism or multi-tenant security boundary.

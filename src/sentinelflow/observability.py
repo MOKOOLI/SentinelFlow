@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 from sentinelflow.agents import WorkflowResult, run_agent_workflow, workflow_as_dict
 from sentinelflow.engine import Ticket
+from sentinelflow.persistence import persist_observed_run
 
 
 @dataclass(frozen=True)
@@ -111,6 +112,7 @@ def run_observed_workflow(
             can_send_automatically=result.can_send_automatically,
             output_fingerprint=fingerprint,
         )
+        persist_observed_run(record)
         return record, result
     except Exception as exc:
         finished = now().astimezone(timezone.utc)
@@ -135,6 +137,7 @@ def run_observed_workflow(
             output_fingerprint=None,
             error_type=type(exc).__name__,
         )
+        persist_observed_run(record)
         return record, None
 
 
