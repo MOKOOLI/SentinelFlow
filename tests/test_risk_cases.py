@@ -43,7 +43,8 @@ def test_sync_inserts_only_new_finding_and_records_creation_history():
     ]
     assert sync_risk_findings(conn, [finding], opened_by=USER) == 1
     assert conn.execute.call_count == 3
-    assert "ON CONFLICT (tenant_id, finding_key) DO NOTHING" in conn.execute.call_args_list[0].args[0]
+    assert "ON CONFLICT (tenant_id, finding_key) DO NOTHING" in conn.execute.call_args_list[1].args[0]
+    assert "INSERT INTO public.sf_risk_case_history" in conn.execute.call_args_list[2].args[0]
 
 
 def test_update_rejects_unknown_status():
