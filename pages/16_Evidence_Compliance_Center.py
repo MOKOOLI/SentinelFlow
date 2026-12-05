@@ -57,7 +57,7 @@ if not database_url or not tenant_id:
     st.stop()
 
 period_days = st.selectbox("Evidence reporting period", [7, 30, 90, 180, 365], index=1)
-st.caption("The package includes at most 200 audit events and 200 risk cases for the selected organization. It is a bounded snapshot, not a complete legal or regulatory record.")
+st.caption("The package includes at most 200 audit events in the selected period and the latest 200 risk cases in their current state (case records are not period-filtered). It is a bounded snapshot, not a complete legal or regulatory record.")
 
 try:
     import psycopg
