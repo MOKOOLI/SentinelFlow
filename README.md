@@ -80,3 +80,16 @@ AI workflow design · Python · Streamlit · explainable automation · customer-
 
 **Author:** Mohsen Koolivand  
 **Repository:** [MOKOOLI/SentinelFlow](https://github.com/MOKOOLI/SentinelFlow)
+
+
+## Import validation and safe rendering
+
+The demo CSV importer enforces a 5 MB upload ceiling, a 500-ticket row limit,
+required non-empty fields, per-field length limits, and unique ticket IDs.
+Unknown ticket statuses are normalized to `Open`. Customer-provided ticket
+fields are HTML-escaped before being inserted into the custom review card.
+
+These controls improve the safety of the portfolio demo; they do not make the
+application suitable for production customer data. Authentication, durable
+storage, tenant isolation, retention controls, and security review are still
+required before handling real support records.
