@@ -42,7 +42,7 @@ def test_record_contains_only_sanitized_operational_metadata():
 
 def test_aggregate_metrics_report_review_and_grounding_signals():
     one = record_governance_run(make_result(), evidence_count=4)
-    two = record_governance_run(make_result(), evidence_count=2)
+    two = record_governance_run(make_result(), evidence_count=3)
     reviewed = set_review_status((one, two), one.run_id, "verified")
     summary = summarize_governance_runs(reviewed)
     assert summary["total_runs"] == 2
