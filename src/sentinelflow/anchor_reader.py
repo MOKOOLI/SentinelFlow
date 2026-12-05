@@ -135,3 +135,66 @@ def verify_onchain_root(
         "matches": is_anchored and onchain_root == expected,
         "mode": "read_only",
     }
+
+
+def verify_onchain_root_multi(
+    rpc_urls: list[str],
+    contract_address: str,
+    batch_id: str,
+    expected_root: str,
+) -> dict[str, Any]:
+    """Compare independent RPC observations; require two distinct hosts."""
+    from urllib.parse import urlsplit
+
+    if not isinstance(rpc_urls, list) or len(rpc_urls) < 2:
+        raise ChainVerificationError("At least two independent RPC endpoints are required.")
+    hosts: list[str] = []
+    for endpoint in rpc_urls:
+        _validate_config(endpoint, contract_address)
+        host = (urlsplit(endpoint).hostname or "").lower()
+        if not host or host in hosts:
+            raise ChainVerificationError("RPC endpoints must use distinct hostnames.")
+        hosts.append(host)
+
+    observations: list[dict[str, Any]] = []
+    failures: list[str] = []
+    for endpoint in rpc_urls:
+        try:
+            observation = verify_onchain_root(
+                endpoint, contract_address, batch_id, expected_root
+            )
+            observations.append({
+                "network": observation["network"],
+                "chain_id": observation["chain_id"],
+                "anchored": observation["anchored"],
+                "onchain_root": observation["onchain_root"],
+                "matches": observation["matches"],
+            })
+        except ChainVerificationError as exc:
+            failures.append(str(exc))
+
+    if failures:
+        return {
+            "consensus": False,
+            "status": "provider_failure",
+            "providers_configured": len(rpc_urls),
+            "providers_responded": len(observations),
+            "observations": observations,
+            "failures": failures,
+            "mode": "read_only_multi_rpc",
+        }
+
+    fingerprints = {
+        (item["network"], item["chain_id"], item["anchored"], item["onchain_root"])
+        for item in observations
+    }
+    agreed = len(fingerprints) == 1
+    return {
+        "consensus": agreed,
+        "status": "agreement" if agreed else "provider_disagreement",
+        "providers_configured": len(rpc_urls),
+        "providers_responded": len(observations),
+        "observations": observations,
+        "matches": agreed and observations[0]["matches"],
+        "mode": "read_only_multi_rpc",
+    }
