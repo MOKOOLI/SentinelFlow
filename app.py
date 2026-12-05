@@ -144,16 +144,17 @@ if OIDC_ENABLED:
         st.info("Ask your organization administrator for an invitation.")
         st.stop()
 
-    _tenant_labels = {
-        f"{item.display_name} · {item.role.value.upper()}": item
-        for item in _tenant_options
-    }
-    _selected_label = st.sidebar.selectbox(
+    _tenant_by_id = {item.tenant_id: item for item in _tenant_options}
+    _selected_tenant_id = st.sidebar.selectbox(
         "ORGANIZATION",
-        list(_tenant_labels),
+        list(_tenant_by_id),
+        format_func=lambda tenant_id: (
+            f"{_tenant_by_id[tenant_id].display_name} · "
+            f"{_tenant_by_id[tenant_id].role.value.upper()}"
+        ),
         key="sentinelflow_selected_tenant",
     )
-    _selected_tenant = _tenant_labels[_selected_label]
+    _selected_tenant = _tenant_by_id[_selected_tenant_id]
     try:
         with psycopg.connect(database_url, connect_timeout=5) as conn:
             _active_tenant_context = load_tenant_context(
