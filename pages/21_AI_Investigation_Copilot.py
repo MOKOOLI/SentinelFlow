@@ -184,6 +184,7 @@ from sentinelflow.investigation_gateway import (
     gateway_enabled,
     generate_investigation_analysis,
 )
+from sentinelflow.model_governance import record_governance_run
 
 st.markdown("### ◈ Secure AI Investigation Analysis")
 if not gateway_enabled():
