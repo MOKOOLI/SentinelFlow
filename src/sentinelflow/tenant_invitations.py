@@ -162,7 +162,7 @@ def accept_invitation(
     invitation_id, tenant_id, role = map(str, invitation)
     _role(role)
     set_tenant_context(
-        conn, user_id=user_id, tenant_id=tenant_id, role=Role(role)
+        conn, user_id=user_id, tenant_id=tenant_id, role=Role.ANALYST
     )
     conn.execute(
         """
