@@ -17,7 +17,7 @@ from sentinelflow.chain_verifier import (  # noqa: E402
     verify_deployment,
 )
 from sentinelflow.integrity import build_hash_chain, verify_hash_chain  # noqa: E402
-from sentinelflow.anchor_reader import verify_onchain_root  # noqa: E402
+from sentinelflow.anchor_reader import verify_onchain_root, verify_onchain_root_multi  # noqa: E402
 
 st.set_page_config(
     page_title="Blockchain Audit | SentinelFlow",
@@ -74,6 +74,7 @@ for record in st.session_state.get("agent_run_records", []):
 chain = build_hash_chain(audit_events)
 chain_check = verify_hash_chain(chain)
 rpc_url = os.getenv("SENTINELFLOW_BASE_SEPOLIA_RPC_URL", "").strip()
+rpc_urls = [value.strip() for value in os.getenv("SENTINELFLOW_BASE_SEPOLIA_RPC_URLS", "").split(",") if value.strip()]
 contract_address = os.getenv("SENTINELFLOW_AUDIT_REGISTRY_ADDRESS", "").strip()
 rpc_configured = bool(rpc_url)
 contract_configured = bool(contract_address)
@@ -199,6 +200,48 @@ if root_check:
             st.error("The batch is anchored, but its on-chain root does not match the current local chain.")
         else:
             st.warning("The registry does not report this batch as anchored.")
+
+st.markdown("## Independent RPC cross-check")
+st.caption("A second read-only observation helps detect provider-specific errors. Different hostnames do not guarantee different infrastructure owners.")
+st.write({
+    "Independent RPC endpoints configured": len(rpc_urls),
+    "Minimum required": 2,
+    "Endpoint values": "Hidden",
+})
+if st.button(
+    "⇄ Compare across independent RPC providers",
+    disabled=not (len(rpc_urls) >= 2 and contract_configured and chain_check["valid"] and bool(chain["entries"]) and bool(batch_id.strip())),
+):
+    try:
+        multi_result = verify_onchain_root_multi(
+            rpc_urls, contract_address, batch_id, "0x" + chain["chain_root"]
+        )
+        st.session_state["multi_rpc_root_check"] = multi_result
+    except ChainVerificationError as exc:
+        st.session_state["multi_rpc_root_check"] = {"error": str(exc)}
+
+multi_result = st.session_state.get("multi_rpc_root_check")
+if multi_result:
+    if multi_result.get("error"):
+        st.error(f"Multi-provider check blocked: {multi_result['error']}")
+    elif multi_result["status"] == "agreement":
+        if multi_result.get("matches"):
+            st.success(f"Independent providers agree: {multi_result['providers_responded']} RPC endpoints report the same anchored root, matching the local chain.")
+        else:
+            st.warning("Providers agree with each other, but the batch is not anchored or the agreed root does not match the current local chain.")
+    elif multi_result["status"] == "provider_disagreement":
+        st.error("RPC providers disagree. This result is NOT verified; investigate provider health and chain consistency.")
+    else:
+        st.error("At least one RPC provider failed. Consensus was not established.")
+    st.write({
+        "Status": multi_result["status"],
+        "Consensus": multi_result["consensus"],
+        "Providers configured": multi_result["providers_configured"],
+        "Providers responded": multi_result["providers_responded"],
+        "Observations": multi_result["observations"],
+    })
+elif len(rpc_urls) < 2:
+    st.info("Configure SENTINELFLOW_BASE_SEPOLIA_RPC_URLS with at least two comma-separated HTTPS RPC endpoints to enable this cross-check.")
 
 st.markdown("## Anchor lifecycle")
 st.markdown(
