@@ -30,7 +30,7 @@ def test_lists_only_active_membership_workspaces_and_sets_rls_per_tenant():
         Result(),  # verified subject GUC
         Result(one=(USER_ID,)),
         Result(),  # app.user_id GUC
-        Result(many=[(TENANT_B, "auditor"), (TENANT_A, "owner")]),
+        Result(many=[(TENANT_A, "owner"), (TENANT_B, "auditor")]),
         Result(),  # tenant A GUC
         Result(one=(TENANT_A, "alpha", "Alpha Support")),
         Result(),  # tenant B GUC
