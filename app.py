@@ -16,6 +16,7 @@ from sentinelflow.engine import Ticket, classify_ticket, draft_response  # noqa:
 from sentinelflow.validation import validate_ticket_frame  # noqa: E402
 from sentinelflow.llm_assist import generate_assisted_draft  # noqa: E402
 from sentinelflow.evaluation import evaluate_dataset  # noqa: E402
+from sentinelflow.knowledge import build_policy_context, retrieve_policy  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -106,7 +107,7 @@ with st.sidebar:
     st.markdown("## ◈ SentinelFlow")
     st.caption("AI SUPPORT OPERATIONS")
     st.markdown("---")
-    page = st.radio("WORKSPACE", ["Command center", "Queue & review", "Automation insights", "Triage evaluation"], label_visibility="visible")
+    page = st.radio("WORKSPACE", ["Command center", "Queue & review", "Knowledge base", "Automation insights", "Triage evaluation"], label_visibility="visible")
     st.markdown("---")
     st.markdown("**Workspace status**")
     st.markdown('<span class="pill pill-normal">DEMO ENVIRONMENT</span>', unsafe_allow_html=True)
@@ -203,6 +204,7 @@ elif page == "Queue & review":
     selected = next(t for t in tickets if t.ticket_id == selected_id)
     result = triages[selected_id]
     draft = st.session_state.edited_drafts.get(selected_id, draft_response(selected, result))
+    policy_match = retrieve_policy(selected.subject, selected.message)
 
     detail, recommendation = st.columns([1.05, 1])
     with detail:
@@ -221,6 +223,30 @@ elif page == "Queue & review":
         st.info(result.recommended_action)
     with recommendation:
         st.markdown("#### Suggested response")
+        with st.expander("◈ Knowledge base · policy grounding", expanded=True):
+            if policy_match:
+                st.success(f"Matched {policy_match['policy_id']} · {policy_match['title']}")
+                st.caption(
+                    f"Section: {policy_match['section']} · Keyword coverage: "
+                    f"{policy_match['score']:.0%} · Matched: {', '.join(policy_match['matched_terms'])}"
+                )
+                st.write(policy_match["response_guidance"])
+                st.caption("Synthetic demo policy. This score is keyword coverage, not semantic confidence.")
+                if st.button("＋ Add cited policy guidance to draft", key=f"policy_{selected_id}", use_container_width=True):
+                    base_draft = st.session_state.llm_drafts.get(selected_id, draft_response(selected, result))
+                    grounded = base_draft + build_policy_context(policy_match)
+                    st.session_state.llm_drafts.pop(selected_id, None)
+                    st.session_state.edited_drafts[selected_id] = grounded
+                    st.session_state[f"draft_{selected_id}"] = grounded
+                    st.session_state.audit.append({
+                        "time": datetime.now(timezone.utc).isoformat(),
+                        "ticket": selected_id,
+                        "decision": "Policy guidance added",
+                        "note": f"Source {policy_match['policy_id']} · {policy_match['section']}",
+                    })
+                    st.rerun()
+            else:
+                st.warning("No sufficiently relevant approved demo policy was found. The assistant abstains from adding policy guidance.")
         api_key = os.getenv("OPENAI_API_KEY", "").strip()
         model_name = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini"
         if selected_id in st.session_state.llm_drafts:
@@ -260,6 +286,29 @@ elif page == "Queue & review":
     if st.session_state.audit:
         st.markdown("#### Session audit trail")
         st.dataframe(pd.DataFrame(st.session_state.audit), use_container_width=True, hide_index=True)
+
+elif page == "Knowledge base":
+    st.markdown("### Policy knowledge base")
+    st.caption("A small, explicitly synthetic policy library used to demonstrate traceable retrieval and safe abstention.")
+    policy_records = pd.read_json(ROOT / "data" / "demo_knowledge_base.json")
+    st.info("DEMO CONTENT ONLY · These examples are not Auto CA policies or real company procedures.")
+    for _, policy in policy_records.iterrows():
+        with st.container(border=True):
+            st.markdown(f"**{policy['title']}** · `{policy['policy_id']}`")
+            st.caption(f"{policy['category']} / {policy['section']}")
+            st.write(policy["response_guidance"])
+            st.caption("Keywords: " + ", ".join(policy["keywords"]))
+    st.markdown("#### Test retrieval")
+    test_subject = st.text_input("Ticket subject", key="kb_test_subject")
+    test_message = st.text_area("Ticket message", key="kb_test_message", height=110)
+    if st.button("Find relevant policy", use_container_width=True):
+        match = retrieve_policy(test_subject, test_message)
+        if match:
+            st.success(f"Source: {match['policy_id']} — {match['title']}")
+            st.caption(f"Keyword coverage: {match['score']:.0%} · Matched terms: {', '.join(match['matched_terms'])}")
+            st.write(match["response_guidance"])
+        else:
+            st.warning("No sufficiently relevant policy found. No policy-based answer should be generated.")
 
 elif page == "Triage evaluation":
     st.markdown("### Triage evaluation lab")
