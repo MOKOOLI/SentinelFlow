@@ -19,6 +19,7 @@ from sentinelflow.chain_verifier import (  # noqa: E402
 from sentinelflow.integrity import build_hash_chain, verify_hash_chain  # noqa: E402
 from sentinelflow.anchor_reader import verify_onchain_root, verify_onchain_root_multi  # noqa: E402
 from sentinelflow.receipt_verifier import verify_anchor_transaction  # noqa: E402
+from sentinelflow.certificate import build_audit_certificate, certificate_json, certificate_pdf  # noqa: E402
 
 st.set_page_config(
     page_title="Blockchain Audit | SentinelFlow",
@@ -249,6 +250,36 @@ if receipt_result:
             "Batch ID": receipt_result["batch_id"],
             "Anchored root": receipt_result["anchored_root"],
         })
+
+st.markdown("## Audit certificate")
+st.caption("Issue a portable evidence summary only after the local chain and on-chain receipt have both been verified and the confirmation threshold is met.")
+certificate_receipt = st.session_state.get("anchor_receipt_check")
+if chain_check["valid"] and isinstance(certificate_receipt, dict) and certificate_receipt.get("verified") is True and certificate_receipt.get("status") == "confirmed":
+    try:
+        certificate = build_audit_certificate(chain, certificate_receipt)
+        st.success("Certificate evidence is eligible for export.")
+        cert_json, cert_pdf = st.columns(2)
+        with cert_json:
+            st.download_button(
+                "↓ Download audit certificate (JSON)",
+                data=certificate_json(certificate),
+                file_name=f"sentinelflow-audit-certificate-{certificate['batch_id'][2:14]}.json",
+                mime="application/json",
+                key="download_audit_certificate_json",
+            )
+        with cert_pdf:
+            st.download_button(
+                "↓ Download audit certificate (PDF)",
+                data=certificate_pdf(certificate),
+                file_name=f"sentinelflow-audit-certificate-{certificate['batch_id'][2:14]}.pdf",
+                mime="application/pdf",
+                key="download_audit_certificate_pdf",
+            )
+        st.caption(f"Certificate fingerprint (SHA-256): {certificate['certificate_fingerprint_sha256']}")
+    except (ValueError, KeyError, TypeError) as exc:
+        st.error(f"Certificate generation blocked: {exc}")
+else:
+    st.info("Certificate export is locked until a valid local audit chain and a confirmed, verified on-chain receipt are available.")
 
 st.markdown("## Independent RPC cross-check")
 st.caption("A second read-only observation helps detect provider-specific errors. Different hostnames do not guarantee different infrastructure owners.")
