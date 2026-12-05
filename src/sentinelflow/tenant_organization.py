@@ -99,17 +99,17 @@ def create_organization(
 ) -> OrganizationCreated:
     """Create a workspace and its first active Owner in the current transaction."""
     safe_owner = str(UUID(owner_user_id))
-    current_user = conn.execute(
-        "SELECT current_setting('app.user_id', true)"
-    ).fetchone()
-    if not current_user or str(current_user[0]) != safe_owner:
-        raise TenantContextError("Only the verified current user can own a new organization.")
     safe_slug = slug.strip().casefold() if isinstance(slug, str) else ""
     safe_name = display_name.strip() if isinstance(display_name, str) else ""
     if not _SLUG_RE.fullmatch(safe_slug):
         raise ValueError("Use a 3–64 character lowercase organization slug.")
     if not 2 <= len(safe_name) <= 160:
         raise ValueError("Organization name must contain 2–160 characters.")
+    current_user = conn.execute(
+        "SELECT current_setting('app.user_id', true)"
+    ).fetchone()
+    if not current_user or str(current_user[0]) != safe_owner:
+        raise TenantContextError("Only the verified current user can own a new organization.")
     tenant_id = str(uuid4())
     set_tenant_context(
         conn, user_id=safe_owner, tenant_id=tenant_id, role=Role.OWNER
