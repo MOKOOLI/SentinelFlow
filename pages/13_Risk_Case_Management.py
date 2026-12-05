@@ -47,7 +47,7 @@ if not database_url or not tenant_id:
 
 try:
     with __import__("psycopg").connect(database_url, connect_timeout=5) as conn:
-        load_tenant_context(conn, verified_idp_subject=identity.subject, tenant_id=str(tenant_id))
+        tenant_context = load_tenant_context(conn, verified_idp_subject=identity.subject, tenant_id=str(tenant_id))
         cases = list_risk_cases(conn, limit=200)
         a, b, c, d = st.columns(4)
         a.metric("Total cases", len(cases))
@@ -58,7 +58,8 @@ try:
         if st.button("↻ Detect and register new findings", type="primary"):
             events = load_detection_events(conn, hours=168)
             snapshot = evaluate_threats(events)
-            created = sync_risk_findings(conn, snapshot.findings, opened_by=identity.user_id)
+            created = sync_risk_findings(conn, snapshot.findings, opened_by=tenant_context.user_id)
+            conn.commit()
             st.success(f"{created} new case(s) registered. Existing cases were preserved.")
             st.rerun()
         status_filter = st.selectbox("Filter cases", ["all", "open", "investigating", "resolved", "false_positive"])
@@ -82,6 +83,7 @@ try:
                         with __import__("psycopg").connect(database_url, connect_timeout=5) as write_conn:
                             load_tenant_context(write_conn, verified_idp_subject=identity.subject, tenant_id=str(tenant_id))
                             update_risk_case(write_conn, case_id=case.id, status=new_status, assigned_to=assignee.strip() or None, note=note.strip() or None)
+                            write_conn.commit()
                         st.success("Review decision saved.")
                         st.rerun()
                     except PermissionError:
