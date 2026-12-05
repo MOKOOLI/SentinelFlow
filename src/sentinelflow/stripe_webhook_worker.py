@@ -34,6 +34,50 @@ def _tenant_for_customer(conn, customer_ref: str | None) -> str:
     return str(rows[0][0])
 
 
+def _write_subscription(conn, tenant_id: str, subscription_ref: str, plan_code: str, status: str | None = None) -> None:
+    """Write a Stripe subscription using only column-scoped UPDATE grants."""
+    existing = conn.execute(
+        """
+        SELECT provider_code FROM public.sf_tenant_subscriptions
+        WHERE tenant_id = %s::uuid FOR UPDATE
+        """,
+        (tenant_id,),
+    ).fetchone()
+    if existing is None:
+        conn.execute(
+            """
+            INSERT INTO public.sf_tenant_subscriptions
+                (tenant_id, provider_code, provider_subscription_ref, plan_code, status)
+            VALUES (%s::uuid, 'stripe', %s, %s, %s)
+            """,
+            (tenant_id, subscription_ref, plan_code, status or "incomplete"),
+        )
+        return
+    if existing[0] != "stripe":
+        raise StripeWebhookProcessingError("A non-Stripe subscription already occupies this tenant billing slot.")
+    if status is None:
+        updated = conn.execute(
+            """
+            UPDATE public.sf_tenant_subscriptions
+            SET provider_subscription_ref = %s, plan_code = %s, updated_at = now()
+            WHERE tenant_id = %s::uuid AND provider_code = 'stripe'
+            RETURNING tenant_id
+            """,
+            (subscription_ref, plan_code, tenant_id),
+        )
+    else:
+        updated = conn.execute(
+            """
+            UPDATE public.sf_tenant_subscriptions
+            SET provider_subscription_ref = %s, plan_code = %s, status = %s, updated_at = now()
+            WHERE tenant_id = %s::uuid AND provider_code = 'stripe'
+            RETURNING tenant_id
+            """,
+            (subscription_ref, plan_code, status, tenant_id),
+        )
+    _require_write(updated, "Stripe subscription changed during event processing.")
+
+
 def _apply_checkout_completed(conn, event: dict[str, Any]) -> None:
     tenant_id, customer_ref = event.get("tenant_ref"), event.get("customer_ref")
     subscription_ref, plan_code = event.get("subscription_ref"), event.get("plan_code")
@@ -63,20 +107,7 @@ def _apply_checkout_completed(conn, event: dict[str, Any]) -> None:
         (customer_ref, tenant_id, customer_ref),
     )
     _require_write(updated, "Stripe customer mapping changed during checkout processing.")
-    subscription = conn.execute(
-        """
-        INSERT INTO public.sf_tenant_subscriptions
-            (tenant_id, provider_code, provider_subscription_ref, plan_code, status)
-        VALUES (%s::uuid, 'stripe', %s, %s, 'incomplete')
-        ON CONFLICT (tenant_id) DO UPDATE SET
-            provider_subscription_ref = EXCLUDED.provider_subscription_ref,
-            plan_code = EXCLUDED.plan_code, updated_at = now()
-        WHERE public.sf_tenant_subscriptions.provider_code = 'stripe'
-        RETURNING tenant_id
-        """,
-        (tenant_id, subscription_ref, plan_code),
-    )
-    _require_write(subscription, "A non-Stripe subscription already occupies this tenant billing slot.")
+    _write_subscription(conn, tenant_id, subscription_ref, plan_code)
 
 
 def _apply_subscription_event(conn, event: dict[str, Any]) -> None:
@@ -98,20 +129,7 @@ def _apply_subscription_event(conn, event: dict[str, Any]) -> None:
         plan_code = existing[0]
     if plan_code not in {"pilot", "team", "enterprise", "custom"}:
         raise StripeWebhookProcessingError("Subscription has no valid plan mapping; refusing to create an unpriced subscription.")
-    result = conn.execute(
-        """
-        INSERT INTO public.sf_tenant_subscriptions
-            (tenant_id, provider_code, provider_subscription_ref, plan_code, status)
-        VALUES (%s::uuid, 'stripe', %s, %s, %s)
-        ON CONFLICT (tenant_id) DO UPDATE SET
-            provider_subscription_ref = EXCLUDED.provider_subscription_ref,
-            plan_code = EXCLUDED.plan_code, status = EXCLUDED.status, updated_at = now()
-        WHERE public.sf_tenant_subscriptions.provider_code = 'stripe'
-        RETURNING tenant_id
-        """,
-        (tenant_id, subscription_ref, plan_code, status),
-    )
-    _require_write(result, "A non-Stripe subscription already occupies this tenant billing slot.")
+    _write_subscription(conn, tenant_id, subscription_ref, plan_code, status)
 
 
 def _apply_invoice_event(conn, event: dict[str, Any]) -> None:
@@ -127,25 +145,43 @@ def _apply_invoice_event(conn, event: dict[str, Any]) -> None:
         or not isinstance(paid, int) or isinstance(paid, bool) or paid < 0
     ):
         raise StripeWebhookProcessingError("Invoice event contains invalid billing values.")
-    result = conn.execute(
+    existing = conn.execute(
         """
-        INSERT INTO public.sf_billing_invoices
-            (tenant_id, provider_code, provider_invoice_ref, invoice_number, status,
-             currency, amount_due_minor, amount_paid_minor, hosted_invoice_url, invoice_pdf_url)
-        VALUES (%s::uuid, 'stripe', %s, %s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT (provider_code, provider_invoice_ref) DO UPDATE SET
-            invoice_number = EXCLUDED.invoice_number, status = EXCLUDED.status,
-            currency = EXCLUDED.currency, amount_due_minor = EXCLUDED.amount_due_minor,
-            amount_paid_minor = EXCLUDED.amount_paid_minor,
-            hosted_invoice_url = EXCLUDED.hosted_invoice_url,
-            invoice_pdf_url = EXCLUDED.invoice_pdf_url
-        WHERE public.sf_billing_invoices.tenant_id = EXCLUDED.tenant_id
+        SELECT tenant_id::text FROM public.sf_billing_invoices
+        WHERE provider_code = 'stripe' AND provider_invoice_ref = %s
+        FOR UPDATE
+        """,
+        (invoice_ref,),
+    ).fetchone()
+    values = (
+        event.get("invoice_number"), status, currency, due, paid,
+        event.get("hosted_invoice_url"), event.get("invoice_pdf_url"),
+    )
+    if existing is None:
+        conn.execute(
+            """
+            INSERT INTO public.sf_billing_invoices
+                (tenant_id, provider_code, provider_invoice_ref, invoice_number, status,
+                 currency, amount_due_minor, amount_paid_minor, hosted_invoice_url, invoice_pdf_url)
+            VALUES (%s::uuid, 'stripe', %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (tenant_id, invoice_ref, *values),
+        )
+        return
+    if str(existing[0]) != tenant_id:
+        raise StripeWebhookProcessingError("This Stripe invoice reference is already owned by a different tenant.")
+    updated = conn.execute(
+        """
+        UPDATE public.sf_billing_invoices
+        SET invoice_number = %s, status = %s, currency = %s, amount_due_minor = %s,
+            amount_paid_minor = %s, hosted_invoice_url = %s, invoice_pdf_url = %s
+        WHERE provider_code = 'stripe' AND provider_invoice_ref = %s
+          AND tenant_id = %s::uuid
         RETURNING tenant_id
         """,
-        (tenant_id, invoice_ref, event.get("invoice_number"), status, currency,
-         due, paid, event.get("hosted_invoice_url"), event.get("invoice_pdf_url")),
+        (*values, invoice_ref, tenant_id),
     )
-    _require_write(result, "This Stripe invoice reference is already owned by a different tenant.")
+    _require_write(updated, "Stripe invoice changed during event processing.")
 
 
 def _apply_event(conn, event: dict[str, Any]) -> None:
