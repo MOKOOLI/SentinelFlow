@@ -22,8 +22,8 @@ def test_auditor_is_read_only():
     ).allowed
     assert not authorize(
         authenticated_user_id="u1", active_tenant_id="tenant-a",
-        memberships=memberships, permission=Permission.EXPORT_AUDIT,
-    ).allowed is False
+        memberships=memberships, permission=Permission.TRIAGE_TICKETS,
+    ).allowed
 
 
 def test_analyst_cannot_manage_members():
