@@ -16,6 +16,7 @@ SentinelFlow is designed to demonstrate more than a chatbot integration: it conn
 - [Architecture and decision boundaries](docs/architecture.md)
 - [Integration readiness and deployment checklist](docs/integration-readiness.md)
 - [n8n signed webhook integration guide](integrations/n8n/README.md)
+- [Audit integrity and optional blockchain anchoring roadmap](docs/audit-integrity-blockchain-roadmap.md)
 
 ## Why it matters
 
@@ -36,7 +37,7 @@ Support teams spend time classifying messages, identifying urgent cases, writing
 - **Multi-agent orchestration:** five auditable specialist stages for intake, deterministic triage, policy retrieval, response drafting, and safety/governance review. Only the optional response stage can use the LLM adapter; automatic sending is always disabled.
 - **Agent evaluation lab:** a synthetic labelled regression set measuring priority and policy accuracy, safety and sensitive-data recall, policy abstention, and human-gate invariants, with case-level CSV export.
 - **Agent observability & replay:** session-scoped replay snapshots plus optional Neon-backed durable run metadata, execution history, stage status timeline, output fingerprints, failure capture, and CSV export. Durable records omit raw ticket text and drafts.
-- **Integration readiness center:** safe environment-presence checks, live Neon connectivity status, webhook smoke-test prerequisites, and explicit pilot boundaries. Secret values are never displayed.
+- **Integration readiness center:** safe environment-presence checks, live Neon connectivity status, webhook smoke-test prerequisites, and explicit pilot boundaries. Secret values are never displayed.\n- **Audit integrity:** session-level SHA-256 hash chain over allowlisted audit metadata, local verification, and JSON export. This is an off-chain integrity foundation; no blockchain network or wallet is connected.
 - **Audit trail:** session-level record of human decisions.
 - **Safety boundary:** safety-related messages are marked Critical and directed to a qualified human.
 
@@ -110,7 +111,7 @@ GitHub Actions runs the test suite on pushes to main / feature branches and pull
 - [x] Privacy-minimizing persistent workflow-run metadata in Neon (when DATABASE_URL is configured)
 - [ ] OIDC/SSO, server-side role-based access, verified tenant isolation, and retention/deletion controls
 - [ ] Database row-level security, tenant isolation, and secure retention/deletion controls
-- [ ] CRM, email, and messaging connectors behind explicit authorization
+- [x] Session-level audit hash chain, verification, and privacy-minimized export\n- [ ] Optional external anchoring of audit chain roots on a selected blockchain network\n- [ ] CRM, email, and messaging connectors behind explicit authorization
 - [ ] Monitoring, evaluation dataset, and triage quality metrics
 
 ## What this project demonstrates
