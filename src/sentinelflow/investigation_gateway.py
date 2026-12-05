@@ -111,7 +111,7 @@ def _validate_response(raw: str, valid_refs: set[str], model: str) -> Investigat
             raise InvestigationGatewayError("A finding did not match the required schema.")
         claim = clean_text(finding["claim"])
         refs = finding["evidence_refs"]
-        if not isinstance(refs, list) or len(refs) > 10 or any(
+        if not isinstance(refs, list) or not refs or len(refs) > 10 or any(
             not isinstance(ref, str) or ref not in valid_refs for ref in refs
         ):
             raise InvestigationGatewayError("A finding cited evidence outside this brief.")
