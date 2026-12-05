@@ -32,7 +32,7 @@ st.markdown(
     '<p style="color:#a9bdce;margin:8px 0 0">Build a structured case brief, inspect the event timeline, test alternative explanations and export a review-ready report.</p></div>',
     unsafe_allow_html=True,
 )
-st.info("Privacy mode: this release uses a deterministic local analysis engine. Tenant audit data is not sent to an external AI provider. The workspace does not make an automated verdict.")
+st.info("The investigation brief and analyst chat are generated locally. A separate external AI analysis is available only when explicitly enabled by an operator and individually authorized by the analyst. No automated verdict or containment action is made.")
 
 try:
     app_secrets = st.secrets
