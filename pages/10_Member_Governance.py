@@ -63,7 +63,7 @@ def run_as_manager(operation):
 
 
 try:
-    members = run_as_manager(lambda conn, _ctx: list_members(conn))
+    current_context, members = run_as_manager(lambda conn, ctx: (ctx, list_members(conn)))
 except (TenantContextError, PermissionError):
     st.error("Your current organization role does not permit member governance.")
     st.stop()
@@ -96,7 +96,7 @@ st.dataframe(frame.drop(columns=["User reference"]), use_container_width=True, h
 manageable = [
     m for m in members
     if m.role != Role.OWNER
-    and (identity and True)
+    and (current_context.role == Role.OWNER or m.role in {Role.AUDITOR, Role.ANALYST})
 ]
 if not manageable:
     st.info("No non-Owner members are available to manage yet. Invite teammates first.")
@@ -109,7 +109,7 @@ else:
     st.markdown("## Manage member access")
     target_id = st.selectbox("Select member", list(by_id), format_func=lambda value: labels[value])
     target = by_id[target_id]
-    actor_role = next((m.role for m in members if m.email.casefold() == identity.email.casefold()), None)
+    actor_role = current_context.role
     if actor_role == Role.OWNER:
         role_options = ["admin", "auditor", "analyst"]
     else:
@@ -155,7 +155,7 @@ else:
             except Exception:
                 st.error("Member access could not be reactivated.")
 
-if owners and owners[0].email.casefold() == identity.email.casefold():
+if current_context.role == Role.OWNER:
     transfer_targets = [m for m in members if m.status == "active" and m.role != Role.OWNER]
     if transfer_targets:
         st.markdown("## Transfer organization ownership")
