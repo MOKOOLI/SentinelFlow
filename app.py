@@ -114,7 +114,11 @@ def metric(label: str, value: str, note: str) -> None:
 
 
 if "tickets" not in st.session_state:
-    st.session_state.tickets = to_tickets(load_demo())
+    initial_frame = load_demo()
+    st.session_state.tickets = to_tickets(initial_frame)
+    st.session_state.sla_received_at = demo_sla_timestamps(initial_frame)
+if "sla_received_at" not in st.session_state:
+    st.session_state.sla_received_at = {}
 if "decisions" not in st.session_state:
     st.session_state.decisions = {}
 if "audit" not in st.session_state:
@@ -135,7 +139,9 @@ with st.sidebar:
     st.caption("Synthetic sample data · Session-only decisions")
     st.markdown("---")
     if st.button("↻ Reset demo workspace", use_container_width=True):
-        st.session_state.tickets = to_tickets(load_demo())
+        reset_frame = load_demo()
+        st.session_state.tickets = to_tickets(reset_frame)
+        st.session_state.sla_received_at = demo_sla_timestamps(reset_frame)
         st.session_state.decisions = {}
         st.session_state.audit = []
         st.session_state.edited_drafts = {}
@@ -287,6 +293,7 @@ elif page == "Queue & review":
                 new_tickets = to_tickets(imported)
                 if st.button("Load uploaded queue"):
                     st.session_state.tickets = new_tickets
+                    st.session_state.sla_received_at = imported_sla_timestamps(imported)
                     st.session_state.decisions = {}
                     st.session_state.audit = []
                     st.session_state.llm_drafts = {}
