@@ -85,6 +85,7 @@ def build_evidence_pack(
             "period_days": period_days,
             "audit_event_count": len(events),
             "risk_case_count": len(cases),
+            "risk_case_scope": "Current case state; latest 200 records; not filtered by the audit-event reporting period.",
         },
         "coverage": {
             "included": ["tenant security audit metadata", "risk case metadata"],
