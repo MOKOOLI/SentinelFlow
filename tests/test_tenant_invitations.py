@@ -38,7 +38,7 @@ def test_create_invitation_stores_digest_not_raw_token_and_audits():
     assert len(params[2]) == 64
     assert params[2] != invitation.token
     assert "token_digest" in insert_sql
-    assert conn.execute.call_count == 2
+    assert conn.execute.call_count == 3
 
 
 @pytest.mark.parametrize("role", ["owner", "superuser", ""])
