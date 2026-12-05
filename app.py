@@ -257,6 +257,30 @@ if page == "Executive overview":
     metric("Potential annual agent capacity released", f"{estimated_hours:,.0f} hours", "Scenario output only · validate with a controlled pilot")
     st.caption("Formula: daily ticket volume × workdays × potential minutes released × eligible share ÷ 60. A real business case requires baseline measurement, quality checks, and an A/B or phased pilot.")
 
+    st.markdown("### Cross-industry applicability")
+    st.caption("Reusable workflow patterns — illustrative adaptation paths, not integrations or validated deployments in these sectors.")
+    industry_matrix = pd.DataFrame([
+        {"Industry": "Automotive & mobility", "Example workflow": "Vehicle safety escalation, service requests, appointment routing", "Control emphasis": "Safety-first escalation; no vehicle control actions"},
+        {"Industry": "Retail & e-commerce", "Example workflow": "Order status, returns, delivery issues, refund-policy guidance", "Control emphasis": "Verified order context; approval for financial adjustments"},
+        {"Industry": "SaaS & IT services", "Example workflow": "Access requests, incident intake, technical issue routing", "Control emphasis": "Identity verification; privileged-action approval"},
+        {"Industry": "Financial services", "Example workflow": "Account-support routing, billing questions, suspected-fraud escalation", "Control emphasis": "No financial advice or transaction execution; specialist review"},
+        {"Industry": "Healthcare administration", "Example workflow": "Appointment and administrative inquiries, service navigation", "Control emphasis": "No diagnosis or treatment decisions; privacy and clinical handoff"},
+    ])
+    st.dataframe(industry_matrix, use_container_width=True, hide_index=True)
+    st.caption("The transferable asset is the governed workflow pattern. Each industry requires its own approved policies, integrations, access model, privacy review, and domain-specific evaluation set.")
+
+    st.markdown("### How success would be measured in a pilot")
+    measurement = pd.DataFrame([
+        {"Dimension": "Efficiency", "Candidate KPI": "Median handling time; first-response time; agent minutes per resolved ticket"},
+        {"Dimension": "Quality", "Candidate KPI": "Resolution quality; reopen rate; human edit/override rate"},
+        {"Dimension": "Routing", "Candidate KPI": "Escalation precision and recall; critical-case miss rate"},
+        {"Dimension": "Knowledge", "Candidate KPI": "Grounded-answer coverage; abstention rate; unsupported-claim rate"},
+        {"Dimension": "Operations", "Candidate KPI": "SLA adherence; queue age; cost per resolution"},
+        {"Dimension": "Safety", "Candidate KPI": "Policy violations; privacy incidents; unauthorized-action attempts"},
+    ])
+    st.dataframe(measurement, use_container_width=True, hide_index=True)
+    st.caption("Set a baseline first, define metric owners and guardrails, then compare a controlled pilot cohort. Do not optimize speed at the expense of safety or resolution quality.")
+
     st.markdown("### What this portfolio demonstrates")
     proof = pd.DataFrame([
         {"Employer question": "Can you design an end-to-end AI workflow?", "Evidence in SentinelFlow": "Five-stage orchestration with structured outputs and traceable decisions"},
