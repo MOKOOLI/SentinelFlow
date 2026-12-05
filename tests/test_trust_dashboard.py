@@ -3,7 +3,7 @@ from sentinelflow.chain_verifier import ChainVerificationError
 
 
 def test_inspect_rpc_provider_reports_safe_base_sepolia_metadata(monkeypatch):
-    values = iter(["0x14c34", "0x100"])
+    values = iter(["0x14a34", "0x100"])
     monkeypatch.setattr(trust_dashboard, "_rpc_call", lambda *args: next(values))
     result = trust_dashboard.inspect_rpc_provider("https://rpc.example.test")
     assert result == {
