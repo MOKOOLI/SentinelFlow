@@ -14,7 +14,7 @@ Every tenant-owned table enables and forces PostgreSQL RLS. Policies default to 
 
 ## Runtime contract
 
-After validating an OIDC token and loading exactly one active membership from trusted storage, the backend calls `set_tenant_context(conn, user_id=..., tenant_id=..., role=...)` inside the same database transaction as its tenant queries. The helper validates UUIDs, validates the role enum, uses bound parameters, and sets transaction-local GUCs.
+After validating an OIDC token, the backend first sets the verified subject with `set_identity_subject(conn, idp_subject=...)` and resolves the internal user row. It then loads exactly one active membership and calls `set_tenant_context(conn, user_id=..., tenant_id=..., role=...)` inside the same database transaction as its tenant queries. The helper validates UUIDs, validates the role enum, uses bound parameters, and sets transaction-local GUCs.
 
 **Critical:** RLS is not effective when a connection uses a PostgreSQL role with SUPERUSER or BYPASSRLS. Inspection of the current Neon project showed that its existing `sentinelflow_app` role has BYPASSRLS and inherits `neon_superuser`. It must not be used for tenant-scoped runtime queries. A separate least-privilege login role with read/write grants and no BYPASSRLS must be provisioned and used by the application before claiming database-enforced tenant isolation. Keep privileged owner credentials out of the application.
 
