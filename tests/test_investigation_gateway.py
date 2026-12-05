@@ -18,6 +18,11 @@ from sentinelflow.threat_detection import DetectionEvent
 NOW = datetime(2026, 12, 5, 12, tzinfo=timezone.utc)
 
 
+@pytest.fixture(autouse=True)
+def enable_gateway_for_tests(monkeypatch):
+    monkeypatch.setenv("SENTINELFLOW_INVESTIGATION_AI_ENABLED", "true")
+
+
 class FakeClient:
     def __init__(self, content):
         self.payload = None
@@ -65,6 +70,15 @@ def test_gateway_is_disabled_unless_explicitly_enabled():
     assert not gateway_enabled({})
     assert not gateway_enabled({"SENTINELFLOW_INVESTIGATION_AI_ENABLED": "1"})
     assert gateway_enabled({"SENTINELFLOW_INVESTIGATION_AI_ENABLED": "true"})
+
+
+
+def test_service_layer_blocks_calls_when_feature_flag_is_off(monkeypatch):
+    monkeypatch.delenv("SENTINELFLOW_INVESTIGATION_AI_ENABLED", raising=False)
+    client = FakeClient(valid_json())
+    with pytest.raises(InvestigationGatewayError, match="disabled"):
+        generate_investigation_analysis(make_brief(), api_key="test-key", client=client)
+    assert client.payload is None
 
 
 def test_payload_excludes_titles_ids_actor_refs_and_free_text():
