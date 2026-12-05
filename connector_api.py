@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import psycopg
 from fastapi import FastAPI, Header, HTTPException, Request, Response
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sentinelflow.agents import workflow_as_dict
@@ -26,6 +27,15 @@ from sentinelflow.connectors import (
     payload_digest,
     validate_event_id,
     verify_webhook_signature,
+)
+from sentinelflow.stripe_billing import (
+    StripeBillingError,
+    normalize_verified_stripe_event,
+    verify_stripe_signature,
+)
+from sentinelflow.stripe_webhook_worker import (
+    StripeWebhookProcessingError,
+    process_verified_stripe_event,
 )
 
 app = FastAPI(
@@ -131,6 +141,70 @@ def _mark_event(event_id: str, status: str) -> None:
         # Never leak connection strings, SQL details, or provider exception text.
         raise HTTPException(status_code=503, detail="Could not update the webhook receipt state.") from None
 
+
+
+def _persist_stripe_event(worker_database_url: str, event: dict) -> str:
+    """Run synchronous PostgreSQL work outside the ASGI event loop."""
+    with psycopg.connect(worker_database_url, connect_timeout=5) as conn:
+        return process_verified_stripe_event(conn, event)
+
+
+@app.post("/v1/webhooks/stripe", status_code=202)
+async def ingest_stripe_event(
+    request: Request,
+    response: Response,
+    stripe_signature: str = Header(default="", alias="Stripe-Signature"),
+):
+    """Verify and process a Stripe event through the isolated billing DB role."""
+    webhook_secret = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
+    worker_database_url = os.getenv("BILLING_WORKER_DATABASE_URL", "").strip()
+    if not webhook_secret:
+        raise HTTPException(status_code=503, detail="Stripe webhook signing secret is not configured.")
+    if not worker_database_url:
+        raise HTTPException(status_code=503, detail="Isolated billing worker database is not configured.")
+    if request.headers.get("content-type", "").split(";")[0].lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Content-Type must be application/json.")
+    content_length = request.headers.get("content-length", "")
+    if content_length.isdigit() and int(content_length) > MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Stripe payload exceeds the 1 MB limit.")
+
+    chunks = []
+    total_bytes = 0
+    async for chunk in request.stream():
+        total_bytes += len(chunk)
+        if total_bytes > MAX_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="Stripe payload exceeds the 1 MB limit.")
+        chunks.append(chunk)
+    raw_body = b"".join(chunks)
+    if not verify_stripe_signature(
+        raw_body=raw_body,
+        signature_header=stripe_signature,
+        secret=webhook_secret,
+    ):
+        raise HTTPException(status_code=401, detail="Stripe webhook signature is invalid or expired.")
+    try:
+        event = normalize_verified_stripe_event(raw_body)
+    except StripeBillingError:
+        raise HTTPException(status_code=422, detail="Stripe event does not match the supported billing contract.") from None
+
+    try:
+        outcome = await run_in_threadpool(_persist_stripe_event, worker_database_url, event)
+    except StripeWebhookProcessingError as exc:
+        # Retry only failures explicitly classified as transient by the worker.
+        # Never expose the chained database exception or its connection details.
+        if exc.retryable:
+            raise HTTPException(status_code=503, detail="Stripe billing event could not be persisted; retry later.") from None
+        raise HTTPException(status_code=422, detail="Stripe event was rejected by billing safeguards.") from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="Stripe billing worker is temporarily unavailable.") from None
+
+    if outcome == "duplicate":
+        response.headers["X-SentinelFlow-Idempotent-Replay"] = "true"
+    return {
+        "accepted": True,
+        "processed": outcome == "processed",
+        "duplicate": outcome == "duplicate",
+    }
 
 @app.get("/health")
 def health() -> dict[str, str]:

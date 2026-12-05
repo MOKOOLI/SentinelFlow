@@ -17,6 +17,11 @@ from sentinelflow.billing import (  # noqa: E402
     list_billing_invoices,
 )
 from sentinelflow.tenant_context import TenantContextError, load_tenant_context  # noqa: E402
+from sentinelflow.stripe_billing import (  # noqa: E402
+    StripeBillingError,
+    StripeSandboxSettings,
+    create_sandbox_checkout_session,
+)
 
 st.set_page_config(page_title="Billing & Subscription | SentinelFlow", page_icon="◈", layout="wide")
 st.markdown("""
@@ -121,11 +126,54 @@ else:
 
 st.markdown("### Payment integration")
 provider = os.getenv("SENTINELFLOW_BILLING_PROVIDER", "").strip().lower()
-if provider in {"stripe", "paddle"}:
-    st.success(f"{provider.title()} is selected in server configuration. Checkout remains disabled until signed webhook verification and sandbox validation are implemented.")
+if provider == "stripe":
+    try:
+        stripe_settings = StripeSandboxSettings.from_env()
+    except StripeBillingError:
+        st.warning(
+            "Stripe is selected, but sandbox checkout is locked. Configure the test-mode secret, "
+            "webhook signing secret, HTTPS public app URL and all server-owned plan price IDs first."
+        )
+    else:
+        if snapshot is None or snapshot.provider_code != "stripe":
+            st.info(
+                "A Stripe billing account must be provisioned for this organization before checkout can start. "
+                "No account or subscription will be created from browser-supplied tenant data."
+            )
+        else:
+            st.success("Stripe test-mode checkout is configured. Card details are entered only on Stripe-hosted Checkout.")
+            selected_plan = st.selectbox(
+                "Choose a subscription plan",
+                options=list(stripe_settings.price_ids.keys()),
+                format_func=lambda value: value.replace("_", " ").title(),
+                key="sentinelflow_stripe_plan",
+            )
+            checkout_key = f"sentinelflow_stripe_checkout:{context.tenant_id}:{selected_plan}"
+            if st.button("Continue to secure Stripe Checkout", type="primary", use_container_width=True):
+                try:
+                    checkout = create_sandbox_checkout_session(
+                        stripe_settings,
+                        tenant_id=context.tenant_id,
+                        plan_code=selected_plan,
+                        billing_email=snapshot.billing_email,
+                    )
+                    st.session_state[checkout_key] = checkout
+                except StripeBillingError:
+                    st.error("Stripe could not create a sandbox checkout session. No payment was taken.")
+            checkout = st.session_state.get(checkout_key)
+            if isinstance(checkout, dict) and isinstance(checkout.get("checkout_url"), str):
+                st.link_button(
+                    "Open secure Stripe Checkout",
+                    checkout["checkout_url"],
+                    type="primary",
+                    use_container_width=True,
+                )
+                st.caption("Sandbox session: " + str(checkout.get("session_id", "created")))
+elif provider == "paddle":
+    st.info("Paddle is selected in server configuration. Its checkout flow is not enabled in this Stripe sandbox pilot.")
 else:
     st.warning("No billing provider is configured. Checkout and payment actions are intentionally unavailable.")
 st.caption(
-    "Security: this page is Owner-only and read-only. SentinelFlow does not store card numbers or CVCs. "
-    "A provider's signed webhook must be verified server-side before subscription or invoice records can change."
+    "Security: this page is Owner-only. SentinelFlow never receives or stores card numbers or CVCs. "
+    "Only signed provider webhooks can change subscription and invoice state; browser redirects do not activate subscriptions."
 )
