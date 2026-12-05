@@ -24,6 +24,7 @@ from sentinelflow.business_case import estimate_capacity_hours  # noqa: E402
 from sentinelflow.observability import (  # noqa: E402
     make_replay_snapshot, run_observed_workflow, ticket_from_snapshot,
 )
+from sentinelflow.persistence import database_status, list_recent_runs  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -144,7 +145,7 @@ with st.sidebar:
     st.markdown("## ◈ SentinelFlow")
     st.caption("AI SUPPORT OPERATIONS")
     st.markdown("---")
-    page = st.radio("WORKSPACE", ["Executive overview", "Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Agent evaluation", "Agent observability", "Automation insights", "Triage evaluation"], label_visibility="visible")
+    page = st.radio("WORKSPACE", ["Executive overview", "Enterprise pilot", "Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Agent evaluation", "Agent observability", "Automation insights", "Triage evaluation"], label_visibility="visible")
     st.markdown("---")
     st.markdown("**Workspace status**")
     st.markdown('<span class="pill pill-normal">DEMO ENVIRONMENT</span>', unsafe_allow_html=True)
@@ -241,7 +242,7 @@ if page == "Executive overview":
         st.markdown("")
         metric("Policy fallback", "Abstain", "No sufficiently relevant source → no invented policy")
         st.markdown("")
-        metric("Audit & replay", "Session-scoped", "Execution history and replay; no durable storage")
+        metric("Audit & replay", "Durable metadata", "Neon-backed when configured; replay snapshots remain session-only")
 
     st.markdown("### Business impact scenario")
     st.caption("Illustrative planning calculator — these are editable assumptions, not measured SentinelFlow results or a customer case study.")
@@ -291,9 +292,45 @@ if page == "Executive overview":
     st.dataframe(proof, use_container_width=True, hide_index=True)
 
     st.markdown("### Honest implementation boundary")
-    st.info("This is a working portfolio MVP using synthetic data. Triage and policy retrieval are deterministic; only response drafting can optionally call an LLM. No CRM or messaging integration, persistent audit database, authentication, tenant isolation, or production SLA contract is implemented. No real customer messages are sent.")
+    st.info("This is a working portfolio MVP using synthetic data. Triage and policy retrieval are deterministic; only response drafting can optionally call an LLM. Neon stores privacy-minimized workflow metadata when configured; replay snapshots remain session-only. Authentication, verified tenant isolation, CRM/messaging integrations, and a production SLA contract are not implemented. No real customer messages are sent.")
     st.markdown("**Suggested live walkthrough:** start with the queue → inspect a critical safety ticket → review its cited/abstained knowledge result → run the five-stage workflow → inspect evaluation → open observability and replay.")
     
+elif page == "Enterprise pilot":
+    st.markdown("## Enterprise pilot readiness")
+    st.caption("Durable operational metadata is stored in Neon when configured. This page deliberately excludes customer message content and response drafts.")
+    status = database_status()
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        metric("Database", "Connected" if status["available"] else ("Not configured" if not status["configured"] else "Unavailable"), "Neon PostgreSQL · Frankfurt")
+    with c2:
+        metric("Workspace scope", status["workspace_id"], "Server-side deployment setting")
+    with c3:
+        persisted = list_recent_runs(limit=100) if status["available"] else []
+        metric("Persisted runs", str(len(persisted)), "Latest 100 records in this workspace")
+    if status["available"]:
+        st.success("Neon connection verified. New workflow runs are written as privacy-minimized operational metadata.")
+        if persisted:
+            view = pd.DataFrame(persisted)
+            st.dataframe(view, use_container_width=True, hide_index=True)
+            st.download_button(
+                "↓ Export persisted audit metadata (CSV)",
+                data=view.to_csv(index=False).encode("utf-8"),
+                file_name="sentinelflow-persisted-audit.csv",
+                mime="text/csv",
+            )
+        else:
+            st.info("No persisted workflow runs yet. Run a workflow from Agent orchestration to create the first record.")
+    elif not status["configured"]:
+        st.warning("DATABASE_URL is not configured. Workflow execution remains available, but run history is session-only.")
+    else:
+        st.error(f"Neon is configured but currently unavailable ({status.get('error_type', 'connection error')}). Workflow execution continues with session-only history.")
+    st.markdown("### What is stored")
+    st.markdown("- Hashed ticket reference, workflow run ID, timestamps, duration, status, stage names/statuses, priority and intent labels, policy ID, governance flags, and output fingerprint.\n- No raw ticket subject/message, customer name, response draft, or stage summary.")
+    st.markdown("### Enterprise controls still required")
+    st.warning("This portfolio workspace key is deployment-scoped, not user authentication. OIDC/SSO, server-side RBAC, verified tenant identity, database row-level security, retention/deletion controls, and a security review are still required before real customer data or multi-tenant pilots.")
+    st.markdown("### Integration pilot")
+    st.markdown("Provider-neutral connector contracts and sandbox fixtures are the next step. No CRM, email, WhatsApp, webhook receiver, or outbound customer message is enabled in this build.")
+
 elif page == "Command center":
     cols = st.columns(4)
     with cols[0]: metric("Open tickets", str(open_count), "Awaiting a review decision")
