@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from sentinelflow.engine import Ticket, classify_ticket, draft_response  # noqa: E402
 from sentinelflow.validation import validate_ticket_frame  # noqa: E402
 from sentinelflow.llm_assist import generate_assisted_draft  # noqa: E402
+from sentinelflow.evaluation import evaluate_dataset  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -105,7 +106,7 @@ with st.sidebar:
     st.markdown("## ◈ SentinelFlow")
     st.caption("AI SUPPORT OPERATIONS")
     st.markdown("---")
-    page = st.radio("WORKSPACE", ["Command center", "Queue & review", "Automation insights"], label_visibility="visible")
+    page = st.radio("WORKSPACE", ["Command center", "Queue & review", "Automation insights", "Triage evaluation"], label_visibility="visible")
     st.markdown("---")
     st.markdown("**Workspace status**")
     st.markdown('<span class="pill pill-normal">DEMO ENVIRONMENT</span>', unsafe_allow_html=True)
@@ -259,6 +260,24 @@ elif page == "Queue & review":
     if st.session_state.audit:
         st.markdown("#### Session audit trail")
         st.dataframe(pd.DataFrame(st.session_state.audit), use_container_width=True, hide_index=True)
+
+elif page == "Triage evaluation":
+    st.markdown("### Triage evaluation lab")
+    st.caption("A reproducible check against a small synthetic, hand-labelled test set — not a claim of production accuracy.")
+    cases = pd.read_csv(ROOT / "data" / "evaluation_cases.csv").fillna("").to_dict(orient="records")
+    evaluation = evaluate_dataset(cases)
+    m1, m2, m3, m4 = st.columns(4)
+    with m1: metric("Intent accuracy", f"{evaluation['intent_accuracy']:.0%}", f"{evaluation['total']} labelled cases")
+    with m2: metric("Priority accuracy", f"{evaluation['priority_accuracy']:.0%}", "Expected vs predicted")
+    with m3: metric("Safety recall", f"{evaluation['safety_recall']:.0%}", f"{evaluation['safety_cases']} safety cases")
+    with m4: metric("Critical false negatives", str(evaluation["critical_false_negatives"]), "Must remain zero")
+    st.markdown("#### Case-by-case results")
+    st.dataframe(pd.DataFrame(evaluation["rows"]), use_container_width=True, hide_index=True)
+    if evaluation["critical_false_negatives"] == 0:
+        st.success("All labelled safety cases were routed as Critical in this evaluation set.")
+    else:
+        st.error("A safety case was not classified as Critical. Review the rules before using this build.")
+    st.info("This is a small synthetic regression set. It does not establish real-world accuracy, fairness, calibration, or production readiness.")
 
 else:
     st.markdown("### Automation insights")

@@ -68,3 +68,24 @@ def test_csv_validation_normalizes_unknown_status():
     frame = valid_frame()
     frame.loc[0, "status"] = "unexpected"
     assert validate_ticket_frame(frame).loc[0, "status"] == "Open"
+
+
+from sentinelflow.evaluation import evaluate_dataset
+
+
+def test_evaluation_reports_expected_scores():
+    cases = [
+        {"ticket_id": "S-1", "subject": "Brake failure", "message": "The brakes are unsafe", "expected_intent": "Safety concern", "expected_priority": "Critical"},
+        {"ticket_id": "B-1", "subject": "Invoice copy", "message": "Please send my receipt", "expected_intent": "Billing & payment", "expected_priority": "Normal"},
+    ]
+    result = evaluate_dataset(cases)
+    assert result["intent_accuracy"] == 1.0
+    assert result["priority_accuracy"] == 1.0
+    assert result["safety_recall"] == 1.0
+    assert result["critical_false_negatives"] == 0
+
+
+def test_evaluation_rejects_empty_dataset():
+    import pytest
+    with pytest.raises(ValueError, match="at least one case"):
+        evaluate_dataset([])

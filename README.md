@@ -17,6 +17,7 @@ Support teams spend time classifying messages, identifying urgent cases, writing
 - **Optional LLM assistance:** when `OPENAI_API_KEY` is configured, a model can propose a structured editable draft; deterministic triage remains authoritative and failures fall back locally.
 - **Human-in-the-loop review:** approve locally, edit, or escalate.
 - **Operational visibility:** queue metrics, priority distribution, review decisions, and CSV triage export.
+- **Triage evaluation lab:** a 15-case synthetic labelled regression set with intent accuracy, priority accuracy, safety recall, critical false-negative count, and case-by-case comparisons.
 - **Audit trail:** session-level record of human decisions.
 - **Safety boundary:** safety-related messages are marked Critical and directed to a qualified human.
 
@@ -79,6 +80,7 @@ GitHub Actions runs the test suite on pushes to main / feature branches and pull
 ## Roadmap
 
 - [x] Optional LLM adapter with structured output checks and deterministic fallback
+- [x] Synthetic triage evaluation harness and safety regression checks
 - [ ] Policy-grounded retrieval with approved company knowledge sources
 - [ ] Persistent audit events and role-based access
 - [ ] Tenant isolation and secure retention/deletion controls
