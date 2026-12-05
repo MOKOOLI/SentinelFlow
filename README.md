@@ -1,38 +1,27 @@
 # SentinelFlow — AI Support Operations Platform
 
-> A human-in-the-loop AI support operations workspace that turns incoming customer messages into structured, prioritized, reviewable support actions.
+> Turn incoming customer messages into structured, prioritized, human-reviewed support actions.
 
-SentinelFlow demonstrates practical AI automation design: intake, intent classification, urgency and sentiment signals, policy-aware response drafting, human approval, escalation, and operational analytics.
+SentinelFlow is a portfolio MVP demonstrating practical AI automation and support-operations product design. It combines explainable ticket triage, response drafting, a human review desk, escalation controls, and queue analytics in a premium Streamlit workspace.
 
-## Why this project exists
+## Why it matters
 
-Support teams lose time switching between inboxes, classifying requests, searching policies, drafting repetitive replies, and deciding what needs escalation. SentinelFlow brings those steps into one transparent workflow while keeping consequential customer communication under human control.
+Support teams spend time classifying messages, identifying urgent cases, writing repetitive replies, and deciding what needs a human. SentinelFlow demonstrates how those steps can be organized into one transparent workflow without handing consequential customer communication to an unchecked automation.
 
-## Core workflow
+## Live MVP capabilities
 
-1. **Intake** — submit a customer message or load the clearly labeled synthetic demo queue.
-2. **Understand** — identify intent, sentiment, urgency, and relevant customer context.
-3. **Recommend** — prepare a grounded response draft and next-best action.
-4. **Review** — approve, edit, or escalate before any message is sent.
-5. **Measure** — inspect queue health, resolution patterns, and automation activity.
+- **Ticket intake:** synthetic sample queue plus CSV import.
+- **Intent classification:** safety, service, billing, delivery, vehicle availability, appointment, and general inquiry.
+- **Priority and sentiment signals:** Critical / High / Normal, with readable reasons.
+- **Response drafting:** conservative editable drafts that avoid inventing account details or promises.
+- **Human-in-the-loop review:** approve locally, edit, or escalate.
+- **Operational visibility:** queue metrics, priority distribution, review decisions, and CSV triage export.
+- **Audit trail:** session-level record of human decisions.
+- **Safety boundary:** safety-related messages are marked Critical and directed to a qualified human.
 
-## Initial showcase scenarios
+## Demo scenarios
 
-- Vehicle availability and appointment requests
-- Service and maintenance questions
-- Delivery and order status
-- Billing and payment concerns
-- Complaints and refund requests
-- Safety-related issues that must be escalated to a human
-
-## Product principles
-
-- Human approval before external messages are sent.
-- Transparent reasons behind priority and routing decisions.
-- No fabricated customer facts, policies, or promises.
-- Synthetic sample data is clearly labeled.
-- Optional LLM integration is configured by the operator; the demo remains usable without an API key.
-- Customer data is not persisted by the demo application.
+The included synthetic queue covers vehicle availability, service requests, delivery status, billing disputes, appointment scheduling, and safety-related reports.
 
 ## Run locally
 
@@ -43,30 +32,49 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Open the local URL printed by Streamlit.
+## Architecture
 
-## Optional AI provider
+```text
+Customer message → Ticket normalization → Explainable triage
+       → Response draft → Human review / escalation
+       → Session audit trail → CSV operational report
+```
 
-The first release includes a deterministic, inspectable rules engine so the application works without external credentials. An optional model provider can be configured later through environment variables. Never commit API keys or customer data.
+See [docs/architecture.md](docs/architecture.md) for the design and safety boundaries.
 
-## Project status
+## Transparency and limitations
 
-This is an actively developed portfolio MVP. The current release focuses on the end-to-end support workflow and transparent decision support. It does not connect to a real dealership CRM, email inbox, WhatsApp account, or ticketing system, and it does not send messages automatically.
+- The current classifier is a deterministic keyword/rule engine, **not a trained ML model**.
+- The confidence indicator is a heuristic, not a calibrated probability.
+- The demo uses synthetic examples. Imported data is processed in the active app session.
+- No customer-facing message is sent. Approval is a local review decision only.
+- No CRM, email, WhatsApp, or ticketing integration is configured.
+- No authentication, tenant isolation, durable database, or production security controls are included.
+- Do not upload real customer personal, financial, or sensitive data.
+
+These boundaries are explicit by design: the MVP shows a working workflow without overstating production readiness.
+
+## Quality
+
+Run the unit tests:
+
+```bash
+PYTHONPATH=src pytest -q
+```
+
+GitHub Actions runs the test suite on pushes to main / feature branches and pull requests to main.
 
 ## Roadmap
 
-- [ ] Support queue and ticket detail workspace
-- [ ] Explainable intent, sentiment, and urgency classification
-- [ ] Editable response drafts with policy guardrails
-- [ ] Human approval and escalation workflow
-- [ ] Audit trail and operational analytics
-- [ ] Optional LLM adapter with structured output and safe fallback
-- [ ] Automated tests and CI
-- [ ] CRM, email, and messaging integrations behind explicit authorization
+- [ ] Optional LLM adapter with schema validation, policy-grounded retrieval, and deterministic fallback
+- [ ] Persistent audit events and role-based access
+- [ ] Tenant isolation and secure retention/deletion controls
+- [ ] CRM, email, and messaging connectors behind explicit authorization
+- [ ] Monitoring, evaluation dataset, and triage quality metrics
 
-## Built to demonstrate
+## What this project demonstrates
 
-AI workflow design · Python · Streamlit · automation architecture · human-in-the-loop controls · explainable routing · operational analytics · product thinking
+AI workflow design · Python · Streamlit · explainable automation · customer-support operations · human-in-the-loop controls · safety-aware routing · product architecture · test-driven development
 
 ---
 
