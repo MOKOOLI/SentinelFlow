@@ -192,7 +192,7 @@ from sentinelflow.provider_budget import (
     estimate_analysis_token_budget,
 )
 from sentinelflow.postgres_budget import PostgresBudgetGuard
-from sentinelflow.tenant_ai_plans import get_tenant_ai_plan
+from sentinelflow.tenant_ai_plans import configured_model_catalog, get_tenant_ai_plan
 
 st.markdown("### ◈ Secure AI Investigation Analysis")
 try:
@@ -202,6 +202,9 @@ try:
         raise BudgetGuardError("External AI is not enabled for this organization plan.")
     if not active_ai_plan.allowed_models:
         raise BudgetGuardError("This organization plan has no approved AI models.")
+    server_model_catalog = configured_model_catalog()
+    if any(model not in server_model_catalog for model in active_ai_plan.allowed_models):
+        raise BudgetGuardError("The organization model allowlist is not approved by the current server catalog.")
     ai_allowed_models = active_ai_plan.allowed_models
     ai_budget_policy = active_ai_plan.budget_policy()
     persistent_budget_guard = PostgresBudgetGuard(database_url)
