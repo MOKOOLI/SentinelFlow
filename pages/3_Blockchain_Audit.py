@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from sentinelflow.chain_verifier import (  # noqa: E402
+    BASE_SEPOLIA_CHAIN_ID,
+    ChainVerificationError,
+    verify_deployment,
+)
+from sentinelflow.integrity import build_hash_chain, verify_hash_chain  # noqa: E402
+
+st.set_page_config(
+    page_title="Blockchain Audit | SentinelFlow",
+    page_icon="◈",
+    layout="wide",
+)
+
+st.markdown(
+    """
+    <style>
+    .stApp { background: radial-gradient(ellipse at 10% 0%, #173247 0%, #0a1421 48%, #08111c 100%); }
+    h1,h2,h3 { letter-spacing:-.03em; }
+    .audit-card { background:linear-gradient(145deg,#142438,#101c2b); border:1px solid #29445a;
+      border-radius:15px; padding:17px 19px; min-height:112px; }
+    .audit-label { color:#91a7bc; font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; }
+    .audit-value { color:#f3f8fc; font-size:27px; font-weight:700; margin-top:8px; }
+    .audit-note { color:#67dcca; font-size:11px; margin-top:3px; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+def metric_card(label: str, value: str, note: str) -> None:
+    st.markdown(
+        f'<div class="audit-card"><div class="audit-label">{label}</div>'
+        f'<div class="audit-value">{value}</div><div class="audit-note">{note}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+st.markdown("# ◈ Blockchain Audit")
+st.caption("Tamper-evident audit chain · Base Sepolia readiness · Read-only verification")
+st.info(
+    "Security boundary: this dashboard never requests a wallet or private key and "
+    "cannot submit transactions. Only opaque audit commitments belong on-chain; "
+    "customer messages, names, drafts, and ticket contents must remain off-chain."
+)
+
+audit_events = []
+for item in st.session_state.get("audit", []):
+    audit_events.append({
+        "time": item.get("time", ""),
+        "ticket": item.get("ticket", ""),
+        "decision": item.get("decision", "audit_event"),
+    })
+for record in st.session_state.get("agent_run_records", []):
+    audit_events.append({
+        "occurred_at_utc": record.completed_at_utc,
+        "ticket_ref": record.ticket_id,
+        "event_type": f"agent_workflow.{record.status}",
+    })
+
+chain = build_hash_chain(audit_events)
+chain_check = verify_hash_chain(chain)
+rpc_url = os.getenv("SENTINELFLOW_BASE_SEPOLIA_RPC_URL", "").strip()
+contract_address = os.getenv("SENTINELFLOW_AUDIT_REGISTRY_ADDRESS", "").strip()
+rpc_configured = bool(rpc_url)
+contract_configured = bool(contract_address)
+
+c1, c2, c3, c4 = st.columns(4)
+with c1:
+    metric_card("Audit events", str(chain["entry_count"]), "Current Streamlit session")
+with c2:
+    metric_card("Local hash chain", "VALID" if chain_check["valid"] else "INVALID", "SHA-256 verification")
+with c3:
+    metric_card("Target network", "Base Sepolia", f"Chain ID {BASE_SEPOLIA_CHAIN_ID}")
+with c4:
+    metric_card("Contract address", "Configured" if contract_configured else "Not configured", "Address value is never displayed")
+
+st.markdown("## Audit integrity")
+if chain_check["valid"]:
+    st.success(f"Local audit chain verified · root: {chain['chain_root']}")
+else:
+    st.error(f"Local chain verification failed: {chain_check.get('reason', 'unknown error')}")
+
+if chain["entries"]:
+    table = pd.DataFrame([{
+        "Index": entry["index"],
+        "Timestamp (UTC)": entry["occurred_at_utc"],
+        "Event": entry["event_type"],
+        "Ticket digest": entry["ticket_ref_hash"][:14] + "…",
+        "Previous hash": entry["previous_hash"][:14] + "…",
+        "Event hash": entry["event_hash"][:14] + "…",
+    } for entry in chain["entries"]])
+    st.dataframe(table, use_container_width=True, hide_index=True)
+else:
+    st.warning("No audit events are present in this session yet. Record a human review decision or run the workflow to populate the chain.")
+
+st.download_button(
+    "Export privacy-minimized audit chain (JSON)",
+    data=json.dumps(chain, indent=2, ensure_ascii=False).encode("utf-8"),
+    file_name="sentinelflow-audit-chain.json",
+    mime="application/json",
+    disabled=not chain_check["valid"],
+)
+
+st.markdown("## Base Sepolia connection")
+left, right = st.columns(2)
+with left:
+    st.markdown("**Runtime configuration**")
+    st.write({
+        "HTTPS RPC endpoint": "Configured" if rpc_configured else "Missing",
+        "Registry address": "Configured" if contract_configured else "Missing",
+        "Expected chain ID": BASE_SEPOLIA_CHAIN_ID,
+        "Private key": "Not used by this dashboard",
+    })
+with right:
+    st.markdown("**Verification scope**")
+    st.write([
+        "Confirm RPC chain ID",
+        "Confirm non-empty bytecode at registry address",
+        "No transaction signing or broadcasting",
+        "No source-bytecode equivalence or storage proof",
+    ])
+
+if st.button("↻ Verify read-only network connection", type="primary", disabled=not (rpc_configured and contract_configured)):
+    try:
+        result = verify_deployment(rpc_url, contract_address)
+        st.session_state["base_sepolia_verification"] = result
+        st.success("Base Sepolia endpoint and deployed bytecode verified.")
+    except ChainVerificationError as exc:
+        st.session_state["base_sepolia_verification"] = None
+        st.error(f"Verification blocked: {exc}")
+
+last_result = st.session_state.get("base_sepolia_verification")
+if last_result:
+    st.json(last_result)
+elif not (rpc_configured and contract_configured):
+    st.warning(
+        "Live verification is not available until SENTINELFLOW_BASE_SEPOLIA_RPC_URL "
+        "and SENTINELFLOW_AUDIT_REGISTRY_ADDRESS are configured in the hosting environment. "
+        "Their values are never shown here."
+    )
+else:
+    st.caption("Configuration is present. Run the read-only verification when ready.")
+
+st.markdown("## Anchor lifecycle")
+st.markdown(
+    """
+    1. **Finalize:** a human-approved operational batch is closed.
+    2. **Commit:** SentinelFlow calculates a privacy-minimized SHA-256 chain root.
+    3. **Anchor:** a separately approved signer submits the root to the registry.
+    4. **Verify:** independent readers compare the on-chain commitment with the retained off-chain evidence.
+    """
+)
+st.caption(
+    "Current implementation: local chain generation and read-only deployment preflight. "
+    "No contract deployment, wallet, live anchor transaction, or real on-chain receipt is configured. "
+    "A single RPC response is not multi-provider consensus."
+)
