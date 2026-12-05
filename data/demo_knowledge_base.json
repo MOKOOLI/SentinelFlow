@@ -1,0 +1,42 @@
+[
+  {
+    "policy_id": "DEMO-SAF-001",
+    "title": "Vehicle safety reports",
+    "section": "Immediate escalation",
+    "category": "Safety",
+    "keywords": ["accident", "brake", "failure", "fire", "injury", "smoke", "steering", "unsafe"],
+    "response_guidance": "Do not provide remote repair instructions or encourage continued vehicle use. Route the report immediately to a qualified human safety lead. If there is immediate danger, advise the customer to contact local emergency services."
+  },
+  {
+    "policy_id": "DEMO-BIL-002",
+    "title": "Billing dispute review",
+    "section": "Verification before resolution",
+    "category": "Billing",
+    "keywords": ["billing", "charged", "charge", "duplicate", "invoice", "payment", "receipt", "refund"],
+    "response_guidance": "Acknowledge the concern and ask the customer to share only the relevant invoice or reference through an approved secure channel. A human billing agent must verify the transaction before any refund, adjustment, or outcome is promised."
+  },
+  {
+    "policy_id": "DEMO-SRV-003",
+    "title": "Service appointment requests",
+    "section": "Scheduling and confirmation",
+    "category": "Service",
+    "keywords": ["appointment", "maintenance", "repair", "schedule", "service", "technician", "visit", "booking"],
+    "response_guidance": "Collect the preferred appointment window and relevant vehicle details through an approved channel. Do not promise a slot; the service team must confirm availability."
+  },
+  {
+    "policy_id": "DEMO-ORD-004",
+    "title": "Order and delivery enquiries",
+    "section": "Status verification",
+    "category": "Orders",
+    "keywords": ["delivery", "delayed", "late", "order", "shipment", "tracking", "dispatch", "arrived"],
+    "response_guidance": "Request the order reference through an approved secure channel and route the enquiry for a status check. Do not invent delivery dates or confirm dispatch without a verified system update."
+  },
+  {
+    "policy_id": "DEMO-PRI-005",
+    "title": "Customer data handling",
+    "section": "Data minimization",
+    "category": "Privacy",
+    "keywords": ["address", "bank", "card", "email", "password", "personal", "private", "sensitive"],
+    "response_guidance": "Do not request passwords, full payment-card details, or unnecessary sensitive information in a support message. Direct the customer to an approved secure channel and collect only the minimum information required."
+  }
+]
