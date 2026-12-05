@@ -18,6 +18,7 @@ from sentinelflow.chain_verifier import (  # noqa: E402
 )
 from sentinelflow.integrity import build_hash_chain, verify_hash_chain  # noqa: E402
 from sentinelflow.anchor_reader import verify_onchain_root, verify_onchain_root_multi  # noqa: E402
+from sentinelflow.receipt_verifier import verify_anchor_transaction  # noqa: E402
 
 st.set_page_config(
     page_title="Blockchain Audit | SentinelFlow",
@@ -200,6 +201,54 @@ if root_check:
             st.error("The batch is anchored, but its on-chain root does not match the current local chain.")
         else:
             st.warning("The registry does not report this batch as anchored.")
+
+st.markdown("## Anchor transaction receipt")
+st.caption("Inspect a submitted transaction without connecting a wallet or sending another transaction.")
+tx_hash = st.text_input(
+    "Anchor transaction hash",
+    placeholder="0x + 64 hexadecimal characters",
+)
+minimum_confirmations = st.number_input(
+    "Minimum confirmations",
+    min_value=1,
+    max_value=100,
+    value=3,
+    step=1,
+)
+if st.button(
+    "✓ Verify transaction receipt",
+    disabled=not (rpc_configured and contract_configured and bool(tx_hash.strip()) and bool(batch_id.strip()) and chain_check["valid"]),
+):
+    try:
+        receipt_result = verify_anchor_transaction(
+            rpc_url, contract_address, tx_hash, batch_id,
+            "0x" + chain["chain_root"],
+            minimum_confirmations=int(minimum_confirmations),
+        )
+        st.session_state["anchor_receipt_check"] = receipt_result
+    except ChainVerificationError as exc:
+        st.session_state["anchor_receipt_check"] = {"error": str(exc)}
+
+receipt_result = st.session_state.get("anchor_receipt_check")
+if receipt_result:
+    if receipt_result.get("error"):
+        st.error(f"Receipt verification failed: {receipt_result['error']}")
+    else:
+        if receipt_result["status"] == "confirmed":
+            st.success("Transaction receipt, registry event, canonical block and confirmation threshold verified.")
+        else:
+            st.warning("Anchor event and canonical block verified, but the confirmation threshold has not yet been reached.")
+        st.write({
+            "Status": receipt_result["status"],
+            "Transaction": receipt_result["transaction_hash"],
+            "Block number": receipt_result["block_number"],
+            "Confirmations": f"{receipt_result['confirmations']} / {receipt_result['required_confirmations']}",
+            "Event verified": receipt_result["event_verified"],
+            "Canonical block verified": receipt_result["canonical_block_verified"],
+            "Contract storage matches": receipt_result["storage_matches"],
+            "Batch ID": receipt_result["batch_id"],
+            "Anchored root": receipt_result["anchored_root"],
+        })
 
 st.markdown("## Independent RPC cross-check")
 st.caption("A second read-only observation helps detect provider-specific errors. Different hostnames do not guarantee different infrastructure owners.")
