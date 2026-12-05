@@ -30,8 +30,8 @@ def build_audit_certificate(
         raise ValueError("Cannot issue a certificate for an invalid audit chain.")
     if receipt.get("verified") is not True or receipt.get("status") != "confirmed":
         raise ValueError("A confirmed, verified on-chain receipt is required.")
-    chain_root = str(chain.get("chain_root", "")).lower()
-    receipt_root = str(receipt.get("anchored_root", "")).lower()
+    chain_root = str(chain.get("chain_root", "")).lower().removeprefix("0x")
+    receipt_root = str(receipt.get("anchored_root", "")).lower().removeprefix("0x")
     if not chain_root or chain_root != receipt_root:
         raise ValueError("Receipt root does not match the verified local audit chain.")
     if receipt.get("event_verified") is not True:
@@ -51,7 +51,7 @@ def build_audit_certificate(
         "batch_id": str(receipt["batch_id"]).lower(),
         "audit_algorithm": "SHA-256",
         "audit_entry_count": int(chain["entry_count"]),
-        "audit_root": chain_root,
+        "audit_root": "0x" + chain_root,
         "transaction_hash": str(receipt["transaction_hash"]).lower(),
         "block_number": int(receipt["block_number"]),
         "block_hash": str(receipt["block_hash"]).lower(),
