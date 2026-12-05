@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import psycopg
 from fastapi import FastAPI, Header, HTTPException, Request, Response
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sentinelflow.agents import workflow_as_dict
@@ -142,6 +143,12 @@ def _mark_event(event_id: str, status: str) -> None:
 
 
 
+def _persist_stripe_event(worker_database_url: str, event: dict) -> str:
+    """Run synchronous PostgreSQL work outside the ASGI event loop."""
+    with psycopg.connect(worker_database_url, connect_timeout=5) as conn:
+        return process_verified_stripe_event(conn, event)
+
+
 @app.post("/v1/webhooks/stripe", status_code=202)
 async def ingest_stripe_event(
     request: Request,
@@ -181,12 +188,11 @@ async def ingest_stripe_event(
         raise HTTPException(status_code=422, detail="Stripe event does not match the supported billing contract.") from None
 
     try:
-        with psycopg.connect(worker_database_url, connect_timeout=5) as conn:
-            outcome = process_verified_stripe_event(conn, event)
+        outcome = await run_in_threadpool(_persist_stripe_event, worker_database_url, event)
     except StripeWebhookProcessingError as exc:
-        # Permanent business/ownership conflicts are rejected; transient DB
-        # failures remain retryable. Never expose the chained DB exception.
-        if "transaction was rolled back" in str(exc):
+        # Retry only failures explicitly classified as transient by the worker.
+        # Never expose the chained database exception or its connection details.
+        if exc.retryable:
             raise HTTPException(status_code=503, detail="Stripe billing event could not be persisted; retry later.") from None
         raise HTTPException(status_code=422, detail="Stripe event was rejected by billing safeguards.") from None
     except Exception:
