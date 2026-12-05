@@ -132,16 +132,17 @@ if OIDC_ENABLED:
                 conn, verified_idp_subject=_identity.subject
             )
     except TenantContextError:
-        st.error("Your account is not assigned to an active SentinelFlow organization yet.")
-        st.info("Ask your organization administrator to provision your account or send an invitation.")
+        st.warning("Your verified identity is not yet linked to an organization.")
+        st.info("If you are creating the first workspace, complete organization setup. Otherwise ask your administrator for an invitation.")
+        st.page_link("pages/9_Create_Organization.py", label="Create your organization", icon=":material/add_business:")
         st.stop()
     except Exception:
         st.error("We could not verify your organization access. Please try again later.")
         st.stop()
 
     if not _tenant_options:
-        st.error("No active organization membership was found for this account.")
-        st.info("Ask your organization administrator for an invitation.")
+        st.warning("No active organization membership was found for this account.")
+        st.page_link("pages/9_Create_Organization.py", label="Create your organization", icon=":material/add_business:")
         st.stop()
 
     _tenant_by_id = {item.tenant_id: item for item in _tenant_options}
