@@ -102,7 +102,7 @@ def test_transfer_ownership_demotes_current_owner_before_promoting_target():
     conn = Mock()
     conn.execute.side_effect = [
         Result(one=(TENANT,)), Result(one=("owner", USER)),
-        Result(one=(OTHER,)), Result(one=("analyst", "active")),
+        Result(one=(USER,)), Result(one=("analyst", "active")),
         Result(), Result(), Result(),
     ]
     transfer_ownership(conn, target_user_id=OTHER)
