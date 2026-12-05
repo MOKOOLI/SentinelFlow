@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sys
+from urllib.parse import urlsplit
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -41,8 +42,9 @@ rpc_urls = [
     for value in os.getenv("SENTINELFLOW_BASE_SEPOLIA_RPC_URLS", "").split(",")
     if value.strip()
 ]
-if len(rpc_urls) != len(set(rpc_urls)):
-    st.error("Duplicate RPC endpoint configuration detected.")
+rpc_hosts = [ (urlsplit(value).hostname or "").lower() for value in rpc_urls ]
+if len(rpc_hosts) != len(set(rpc_hosts)):
+    st.error("RPC endpoints must use distinct hostnames; duplicate providers are not independent.")
     rpc_urls = []
 
 st.markdown(
