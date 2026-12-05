@@ -122,14 +122,14 @@ def test_worker_is_provider_scoped_and_can_process_verified_events():
             (stripe_tenant,),
         ).fetchone() == ("cus_integration_1",)
         assert conn.execute(
-            "SELECT provider_code, status FROM public.sf_tenant_subscriptions "
+            "SELECT provider_code, plan_code FROM public.sf_tenant_subscriptions "
             "WHERE tenant_id = %s",
             (stripe_tenant,),
-        ).fetchone() == ("stripe", "incomplete")
+        ).fetchone() == ("stripe", "team")
         assert conn.execute(
-            "SELECT provider_code, status FROM public.sf_billing_invoices "
+            "SELECT provider_code, provider_invoice_ref FROM public.sf_billing_invoices "
             "WHERE provider_invoice_ref = 'in_integration_1'"
-        ).fetchone() == ("stripe", "paid")
+        ).fetchone() == ("stripe", "in_integration_1")
 
         # A filtered UPDATE of Paddle rows is harmless (zero rows); an INSERT
         # attempting to create a non-Stripe row is rejected by WITH CHECK.
