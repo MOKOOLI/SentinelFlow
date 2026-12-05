@@ -31,3 +31,40 @@ def test_safety_draft_does_not_attempt_remote_troubleshooting():
     draft = draft_response(ticket, result)
     assert "stop using the vehicle" in draft
     assert "review this urgently" in draft
+
+
+import pandas as pd
+import pytest
+
+from sentinelflow.validation import validate_ticket_frame
+
+
+def valid_frame():
+    return pd.DataFrame([{
+        "ticket_id": "T-1", "customer": "Alex", "channel": "Email",
+        "subject": "Help", "message": "Need assistance",
+    }])
+
+
+def test_csv_validation_rejects_empty_queue():
+    with pytest.raises(ValueError, match="no ticket rows"):
+        validate_ticket_frame(valid_frame().iloc[0:0])
+
+
+def test_csv_validation_rejects_duplicate_ticket_ids():
+    frame = pd.concat([valid_frame(), valid_frame()], ignore_index=True)
+    with pytest.raises(ValueError, match="Duplicate ticket_id"):
+        validate_ticket_frame(frame)
+
+
+def test_csv_validation_rejects_blank_required_fields():
+    frame = valid_frame()
+    frame.loc[0, "message"] = " "
+    with pytest.raises(ValueError, match="cannot be blank"):
+        validate_ticket_frame(frame)
+
+
+def test_csv_validation_normalizes_unknown_status():
+    frame = valid_frame()
+    frame.loc[0, "status"] = "unexpected"
+    assert validate_ticket_frame(frame).loc[0, "status"] == "Open"
