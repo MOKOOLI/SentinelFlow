@@ -165,7 +165,7 @@ def update_risk_case(
             """,
             (safe_case_id, previous_status, status, note),
         )
-    if str(previous_assignee) if previous_assignee else None != safe_assignee:
+    if (str(previous_assignee) if previous_assignee else None) != safe_assignee:
         conn.execute(
             """
             INSERT INTO public.sf_risk_case_history
@@ -175,7 +175,7 @@ def update_risk_case(
             """,
             (safe_case_id, str(previous_assignee) if previous_assignee else None, safe_assignee),
         )
-    elif note is not None:
+    if note is not None:
         conn.execute(
             """
             INSERT INTO public.sf_risk_case_history
