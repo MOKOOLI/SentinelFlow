@@ -189,14 +189,17 @@ from sentinelflow.provider_budget import (
     BudgetGuardError,
     BudgetPolicy,
     actual_token_usage,
-    budget_guard,
     estimate_analysis_token_budget,
 )
+from sentinelflow.postgres_budget import PostgresBudgetGuard
 
 st.markdown("### ◈ Secure AI Investigation Analysis")
 try:
     ai_budget_policy = BudgetPolicy.from_env()
-    ai_budget_snapshot = budget_guard.snapshot(str(context.tenant_id), ai_budget_policy)
+    persistent_budget_guard = PostgresBudgetGuard(database_url)
+    ai_budget_snapshot = persistent_budget_guard.snapshot(
+        str(context.tenant_id), str(context.user_id), context.role, ai_budget_policy
+    )
     st.caption(
         f"Tenant guard · {ai_budget_snapshot['requests_in_window']}/{ai_budget_policy.max_requests} "
         f"requests per {ai_budget_policy.window_seconds}s · "
@@ -235,8 +238,10 @@ else:
             try:
                 if ai_budget_policy is None:
                     raise BudgetGuardError("AI budget policy is unavailable.")
-                reservation = budget_guard.reserve(
+                reservation = persistent_budget_guard.reserve(
                     str(context.tenant_id),
+                    str(context.user_id),
+                    context.role,
                     estimate_analysis_token_budget(brief),
                     ai_budget_policy,
                 )
@@ -247,7 +252,13 @@ else:
                 finally:
                     # If usage is unavailable or the request errors, charge the
                     # estimate rather than permitting unmetered retry loops.
-                    budget_guard.settle(reservation, actual_token_usage(analysis) if analysis is not None else None)
+                    persistent_budget_guard.settle(
+                        reservation,
+                        str(context.tenant_id),
+                        str(context.user_id),
+                        context.role,
+                        actual_token_usage(analysis) if analysis is not None else None,
+                    )
                 st.session_state[run_key] = analysis
                 governance_key = f"sf_ai_governance_runs_{context.tenant_id}"
                 governance_records = list(st.session_state.get(governance_key, []))
