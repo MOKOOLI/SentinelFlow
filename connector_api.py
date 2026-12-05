@@ -143,9 +143,14 @@ async def ingest_ticket(
         raise HTTPException(status_code=400, detail="A valid X-SentinelFlow-Event-Id is required.")
     if request.headers.get("content-type", "").split(";")[0].lower() != "application/json":
         raise HTTPException(status_code=415, detail="Content-Type must be application/json.")
-    raw_body = await request.body()
-    if len(raw_body) > MAX_BODY_BYTES:
-        raise HTTPException(status_code=413, detail="Webhook payload exceeds the 1 MB limit.")
+    chunks = []
+    total_bytes = 0
+    async for chunk in request.stream():
+        total_bytes += len(chunk)
+        if total_bytes > MAX_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="Webhook payload exceeds the 1 MB limit.")
+        chunks.append(chunk)
+    raw_body = b"".join(chunks)
     if not verify_webhook_signature(
         secret=secret,
         timestamp=x_sentinelflow_timestamp,
