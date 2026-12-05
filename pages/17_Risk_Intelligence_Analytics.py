@@ -60,7 +60,7 @@ window_days = st.selectbox(
     index=1,
     format_func=lambda value: f"Last {value} days",
 )
-st.caption("Analysis is limited to the latest 200 audit events and latest 200 risk cases returned for this organization. If the event sample reaches its limit, directional forecasting is disabled.")
+st.caption("Analysis is limited to the latest 200 audit events and up to 200 severity-prioritized risk cases returned for this organization. If the event sample reaches its limit, directional forecasting is disabled.")
 
 try:
     import psycopg
@@ -134,7 +134,7 @@ x.metric("High", analysis.severity_counts["high"])
 y.metric("Medium", analysis.severity_counts["medium"])
 z.metric("Low", analysis.severity_counts["low"])
 w.metric("Other", analysis.severity_counts["other"])
-st.caption("Case severity counts describe current states of the latest returned cases; they are not historical trends and are not restricted to the selected audit-event period.")
+st.caption("Case severity counts describe current states of the returned severity-prioritized cases; they are not historical trends and are not restricted to the selected audit-event period.")
 
 if analysis.event_sample_limited or analysis.case_sample_limited:
     st.warning("At least one query returned its full 200-record limit. Counts may be incomplete; event forecasting is suppressed when the audit-event sample is capped.")
