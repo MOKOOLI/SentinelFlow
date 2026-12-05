@@ -4,7 +4,7 @@ from pathlib import Path
 def test_stripe_worker_migration_uses_dedicated_non_bypass_role():
     migration = Path("migrations/20261205_008_billing_worker_rls.sql").read_text()
     assert "CREATE ROLE sf_billing_worker NOLOGIN NOBYPASSRLS" in migration
-    assert "ALTER ROLE sf_billing_worker NOLOGIN NOBYPASSRLS" in migration
+    assert "ALTER ROLE sf_billing_worker NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS" in migration
     executable_sql = "\n".join(line for line in migration.splitlines() if not line.lstrip().startswith("--"))
     assert "BYPASSRLS" not in executable_sql.replace("NOBYPASSRLS", "")
     assert "TO sf_billing_worker" in migration
