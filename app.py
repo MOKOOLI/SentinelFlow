@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 import os
 import sys
 from datetime import datetime, timedelta, timezone
@@ -26,6 +27,7 @@ from sentinelflow.observability import (  # noqa: E402
 )
 from sentinelflow.persistence import database_status, list_recent_runs  # noqa: E402
 from sentinelflow.readiness import build_readiness_report  # noqa: E402
+from sentinelflow.integrity import build_hash_chain, verify_hash_chain  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -146,7 +148,7 @@ with st.sidebar:
     st.markdown("## ◈ SentinelFlow")
     st.caption("AI SUPPORT OPERATIONS")
     st.markdown("---")
-    page = st.radio("WORKSPACE", ["Executive overview", "Enterprise pilot", "Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Agent evaluation", "Agent observability", "Integration readiness", "Automation insights", "Triage evaluation"], label_visibility="visible")
+    page = st.radio("WORKSPACE", ["Executive overview", "Enterprise pilot", "Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Agent evaluation", "Agent observability", "Integration readiness", "Audit integrity", "Automation insights", "Triage evaluation"], label_visibility="visible")
     st.markdown("---")
     st.markdown("**Workspace status**")
     st.markdown('<span class="pill pill-normal">DEMO ENVIRONMENT</span>', unsafe_allow_html=True)
@@ -805,6 +807,66 @@ elif page == "Triage evaluation":
         st.error("A safety case was not classified as Critical. Review the rules before using this build.")
     st.info("This is a small synthetic regression set. It does not establish real-world accuracy, fairness, calibration, or production readiness.")
 
+elif page == "Audit integrity":
+    st.markdown("### Audit integrity & verification")
+    st.caption("A local SHA-256 hash chain over allowlisted audit metadata. This is not yet a blockchain transaction or an independently anchored proof.")
+
+    integrity_events = []
+    for item in st.session_state.audit:
+        integrity_events.append({
+            "time": item.get("time", ""),
+            "ticket": item.get("ticket", ""),
+            "decision": item.get("decision", "audit_event"),
+        })
+    for record in st.session_state.agent_run_records:
+        integrity_events.append({
+            "occurred_at_utc": record.completed_at_utc,
+            "ticket_ref": record.ticket_id,
+            "event_type": f"agent_workflow.{record.status}",
+        })
+
+    chain = build_hash_chain(integrity_events)
+    verification = verify_hash_chain(chain)
+    a, b, c = st.columns(3)
+    with a:
+        metric("Events hashed", str(chain["entry_count"]), "Current session only")
+    with b:
+        metric("Chain verification", "Valid" if verification["valid"] else "Invalid", "SHA-256 link and root check")
+    with c:
+        metric("Blockchain anchor", "Not connected", "No network transaction submitted")
+
+    if verification["valid"]:
+        st.success(f"Local chain verified · root: {chain['chain_root']}")
+    else:
+        st.error(f"Integrity verification failed: {verification['reason']}")
+
+    st.markdown("#### Verifiable chain entries")
+    if chain["entries"]:
+        display = pd.DataFrame([{
+            "Index": entry["index"],
+            "Occurred (UTC)": entry["occurred_at_utc"],
+            "Event": entry["event_type"],
+            "Ticket reference digest": entry["ticket_ref_hash"][:16] + "…",
+            "Previous hash": entry["previous_hash"][:16] + "…",
+            "Event hash": entry["event_hash"][:16] + "…",
+        } for entry in chain["entries"]])
+        st.dataframe(display, use_container_width=True, hide_index=True)
+    else:
+        st.info("No session audit events yet. Record a review decision or run the agent workflow to create verifiable entries.")
+
+    st.markdown("#### Export and independent verification")
+    st.caption("The JSON export contains only timestamps, normalized event types, ticket-reference digests, and cryptographic hashes. Notes, customer names, message text, and drafts are excluded.")
+    st.download_button(
+        "↓ Export verifiable audit chain (JSON)",
+        data=json.dumps(chain, indent=2, ensure_ascii=False).encode("utf-8"),
+        file_name="sentinelflow-audit-chain.json",
+        mime="application/json",
+        disabled=not verification["valid"],
+    )
+    st.markdown("#### Blockchain anchoring roadmap")
+    st.info("The current build creates and verifies an off-chain hash chain. A later adapter can anchor only the chain root on a selected network. Wallet management, gas payment, smart contracts, and on-chain writes are intentionally not enabled.")
+    st.caption("A SHA-256 digest of a ticket reference is pseudonymous, not guaranteed anonymous. Do not treat it as permission to publish personal data.");
+    
 elif page == "Integration readiness":
     st.markdown("### Integration readiness center")
     st.caption("A configuration and dependency checklist for the pilot connector. Secret values are never displayed.")
