@@ -62,6 +62,18 @@ def test_create_invitation_rejects_invalid_expiry_and_email():
     conn.execute.assert_not_called()
 
 
+
+def test_admin_cannot_create_admin_invitation():
+    conn = Mock()
+    conn.execute.return_value = Result(one=("admin",))
+    with pytest.raises(TenantContextError, match="only Analysts and Auditors"):
+        create_invitation(
+            conn, email="new-admin@example.com", role="admin",
+            created_by=USER_ID,
+        )
+    assert conn.execute.call_count == 1
+
+
 def test_accept_invitation_activates_membership_and_audits_without_returning_token():
     conn = Mock()
     conn.execute.side_effect = [
