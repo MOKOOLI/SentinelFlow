@@ -1,0 +1,8 @@
+ticket_id,customer,channel,subject,message,status
+SF-1042,Alex Morgan,Email,Brake concern after service,"I noticed a brake warning and I am worried the vehicle may be unsafe. Please help.",Open
+SF-1043,Jamie Lee,Web,Order delivery update,"My order is late and I need an update today. I have not received tracking details.",Open
+SF-1044,Taylor Chen,Phone,Billing question,"I was charged twice and I am frustrated. Can someone review the invoice?",Open
+SF-1045,Jordan Smith,Email,Book a service visit,"I would like to schedule routine maintenance next week.",Open
+SF-1046,Riley Patel,Web,Vehicle availability,"Is the 2025 hybrid model available for a test drive?",Open
+SF-1047,Casey Brown,Email,General question,"Could you explain the documents I should bring to my visit?",Open
+SF-1048,Morgan Davis,Web,Vehicle breakdown,"My car has broken down and I am stranded. Please call me as soon as possible.",Open
