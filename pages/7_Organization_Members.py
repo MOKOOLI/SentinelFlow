@@ -90,7 +90,7 @@ st.markdown(
 
 with st.form("create_tenant_invitation", clear_on_submit=True):
     email = st.text_input("Work email", placeholder="colleague@company.com")
-    role = st.selectbox("Workspace role", ["analyst", "auditor", "admin"])
+    role = st.selectbox("Workspace role", ["analyst", "auditor"], help="Admin invitations are restricted to the Owner-managed provisioning flow.")
     expiry = st.select_slider("Invitation validity", options=[24, 48, 72, 168, 336], value=72, format_func=lambda value: f"{value} hours")
     submitted = st.form_submit_button("Create secure invitation", type="primary")
 
