@@ -71,6 +71,7 @@ CREATE POLICY sf_org_tenant_select ON public.sf_organizations FOR SELECT USING (
 CREATE POLICY sf_org_tenant_update ON public.sf_organizations FOR UPDATE USING (id::text = current_setting('app.tenant_id', true) AND current_setting('app.role', true) IN ('owner','admin')) WITH CHECK (id::text = current_setting('app.tenant_id', true) AND current_setting('app.role', true) IN ('owner','admin'));
 CREATE POLICY sf_org_tenant_insert ON public.sf_organizations FOR INSERT WITH CHECK (id::text = current_setting('app.tenant_id', true));
 CREATE POLICY sf_user_self_select ON public.sf_users FOR SELECT USING (id::text = current_setting('app.user_id', true));
+CREATE POLICY sf_user_subject_select ON public.sf_users FOR SELECT USING (idp_subject = current_setting('app.idp_subject', true));
 CREATE POLICY sf_user_self_update ON public.sf_users FOR UPDATE USING (id::text = current_setting('app.user_id', true)) WITH CHECK (id::text = current_setting('app.user_id', true));
 CREATE POLICY sf_user_self_insert ON public.sf_users FOR INSERT WITH CHECK (id::text = current_setting('app.user_id', true));
 CREATE POLICY sf_membership_scope_select ON public.sf_tenant_memberships FOR SELECT USING (user_id::text = current_setting('app.user_id', true) OR (tenant_id::text = current_setting('app.tenant_id', true) AND current_setting('app.role', true) IN ('owner','admin')));
