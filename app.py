@@ -29,6 +29,8 @@ from sentinelflow.persistence import database_status, list_recent_runs  # noqa: 
 from sentinelflow.readiness import build_readiness_report  # noqa: E402
 from sentinelflow.integrity import build_hash_chain, verify_hash_chain  # noqa: E402
 from sentinelflow.auth_gate import oidc_configured, validate_identity_claims  # noqa: E402
+from sentinelflow.tenant_context import TenantContextError, load_tenant_context  # noqa: E402
+from sentinelflow.tenant_directory import list_tenant_options  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -112,6 +114,67 @@ if OIDC_ENABLED:
     st.sidebar.caption("Identity verified · Tenant membership is a separate authorization step")
 else:
     st.sidebar.info("Public synthetic demo · OIDC is not configured")
+
+
+# For authenticated users, require an existing active organization membership.
+# The tenant selector is discovery only; protected queries must establish RLS
+# context again in the same transaction in which those queries execute.
+if OIDC_ENABLED:
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url:
+        st.error("Organization access is temporarily unavailable. Please contact your administrator.")
+        st.stop()
+    try:
+        import psycopg
+
+        with psycopg.connect(database_url, connect_timeout=5) as conn:
+            _tenant_options = list_tenant_options(
+                conn, verified_idp_subject=_identity.subject
+            )
+    except TenantContextError:
+        st.error("Your account is not assigned to an active SentinelFlow organization yet.")
+        st.info("Ask your organization administrator to provision your account or send an invitation.")
+        st.stop()
+    except Exception:
+        st.error("We could not verify your organization access. Please try again later.")
+        st.stop()
+
+    if not _tenant_options:
+        st.error("No active organization membership was found for this account.")
+        st.info("Ask your organization administrator for an invitation.")
+        st.stop()
+
+    _tenant_by_id = {item.tenant_id: item for item in _tenant_options}
+    _selected_tenant_id = st.sidebar.selectbox(
+        "ORGANIZATION",
+        list(_tenant_by_id),
+        format_func=lambda tenant_id: (
+            f"{_tenant_by_id[tenant_id].display_name} · "
+            f"{_tenant_by_id[tenant_id].role.value.upper()}"
+        ),
+        key="sentinelflow_selected_tenant",
+    )
+    _selected_tenant = _tenant_by_id[_selected_tenant_id]
+    try:
+        with psycopg.connect(database_url, connect_timeout=5) as conn:
+            _active_tenant_context = load_tenant_context(
+                conn,
+                verified_idp_subject=_identity.subject,
+                tenant_id=_selected_tenant.tenant_id,
+            )
+    except TenantContextError:
+        st.error("Your organization membership could not be verified. Access has been blocked.")
+        st.stop()
+    except Exception:
+        st.error("Organization authorization is temporarily unavailable. Access has been blocked.")
+        st.stop()
+
+    st.sidebar.success(f"Organization verified · {_selected_tenant.display_name}")
+    st.sidebar.caption(f"Role: {_active_tenant_context.role.value.title()}")
+    st.info(
+        "Organization access verified. This pilot workspace still uses synthetic demo tickets; "
+        "tenant-owned customer records are not connected yet."
+    )
 
 
 def load_demo() -> pd.DataFrame:
