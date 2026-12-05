@@ -69,6 +69,7 @@ def test_accept_invitation_activates_membership_and_audits_without_returning_tok
         Result(one=(USER_ID, "analyst@example.com")),
         Result(),  # user/email GUC
         Result(one=(INVITATION_ID, TENANT_ID, "analyst")),
+        Result(),  # establish tenant RLS context
         Result(),  # mark invitation accepted
         Result(),  # insert membership
         Result(),  # security event
@@ -83,8 +84,8 @@ def test_accept_invitation_activates_membership_and_audits_without_returning_tok
     assert accepted.tenant_id == TENANT_ID
     assert accepted.user_id == USER_ID
     assert accepted.role == "analyst"
-    assert conn.execute.call_args_list[4].args[1] == (USER_ID, INVITATION_ID)
-    assert conn.execute.call_args_list[5].args[1] == (TENANT_ID, USER_ID, "analyst")
+    assert conn.execute.call_args_list[5].args[1] == (USER_ID, INVITATION_ID)
+    assert conn.execute.call_args_list[6].args[1] == (TENANT_ID, USER_ID, "analyst")
 
 
 def test_accept_requires_verified_email_before_database_access():
