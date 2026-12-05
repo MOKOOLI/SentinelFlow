@@ -99,6 +99,11 @@ def create_organization(
 ) -> OrganizationCreated:
     """Create a workspace and its first active Owner in the current transaction."""
     safe_owner = str(UUID(owner_user_id))
+    current_user = conn.execute(
+        "SELECT current_setting('app.user_id', true)"
+    ).fetchone()
+    if not current_user or str(current_user[0]) != safe_owner:
+        raise TenantContextError("Only the verified current user can own a new organization.")
     safe_slug = slug.strip().casefold() if isinstance(slug, str) else ""
     safe_name = display_name.strip() if isinstance(display_name, str) else ""
     if not _SLUG_RE.fullmatch(safe_slug):
@@ -138,6 +143,7 @@ def create_organization(
 
 def list_members(conn) -> tuple[OrganizationMember, ...]:
     """List members in the already-authorized current tenant."""
+    _actor_role(conn)
     rows = conn.execute(
         """
         SELECT u.id, u.email, u.display_name, m.role, m.status, m.created_at
