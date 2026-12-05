@@ -9,7 +9,7 @@ BEGIN
 END
 $$;
 
-ALTER ROLE sf_billing_worker NOLOGIN NOBYPASSRLS;
+ALTER ROLE sf_billing_worker NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO sf_billing_worker;
 
 -- Billing accounts: worker can resolve Stripe customer -> tenant and attach
