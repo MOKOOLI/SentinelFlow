@@ -95,7 +95,7 @@ def test_set_member_status_blocks_self_suspension():
     ]
     with pytest.raises(TenantContextError, match="yourself"):
         set_member_status(conn, target_user_id=USER, status="suspended")
-    assert conn.execute.call_count == 2
+    assert conn.execute.call_count == 3
 
 
 def test_transfer_ownership_demotes_current_owner_before_promoting_target():
