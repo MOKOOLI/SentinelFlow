@@ -22,7 +22,7 @@ class Result:
 
 def test_create_invitation_stores_digest_not_raw_token_and_audits():
     conn = Mock()
-    conn.execute.side_effect = [Result(one=(INVITATION_ID,)), Result()]
+    conn.execute.side_effect = [Result(one=("owner",)), Result(one=(INVITATION_ID,)), Result()]
     invitation = create_invitation(
         conn,
         email="  Analyst@Example.com ",
@@ -30,8 +30,8 @@ def test_create_invitation_stores_digest_not_raw_token_and_audits():
         created_by=USER_ID,
         expires_in_hours=48,
     )
-    insert_sql = conn.execute.call_args_list[0].args[0]
-    params = conn.execute.call_args_list[0].args[1]
+    insert_sql = conn.execute.call_args_list[1].args[0]
+    params = conn.execute.call_args_list[1].args[1]
     assert invitation.email == "analyst@example.com"
     assert invitation.role == "analyst"
     assert invitation.token not in params
