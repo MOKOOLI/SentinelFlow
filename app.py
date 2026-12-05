@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+import io
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+ROOT = Path(__file__).parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from sentinelflow.engine import Ticket, classify_ticket, draft_response  # noqa: E402
+
+st.set_page_config(
+    page_title="SentinelFlow | AI Support Operations",
+    page_icon="◈",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+    :root { --ink:#e8eef7; --muted:#91a2b8; --panel:#111d2c; --line:#24364b; --teal:#42d6c5; }
+    html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
+    .stApp { background: radial-gradient(ellipse at 12% 0%, #183247 0%, #0a1421 45%, #08111c 100%); color:var(--ink); }
+    [data-testid="stSidebar"] { background:#0b1725; border-right:1px solid #203247; }
+    [data-testid="stHeader"] { background:rgba(8,17,28,.75); }
+    h1,h2,h3 { font-family:'Space Grotesk',sans-serif !important; letter-spacing:-.035em; color:#f2f7fc; }
+    .hero { padding:24px 28px; border:1px solid #29465b; border-radius:20px; background:linear-gradient(115deg,rgba(22,52,70,.95),rgba(15,30,47,.88)); margin-bottom:22px; box-shadow:0 18px 60px rgba(0,0,0,.18); }
+    .eyebrow { color:#55dfcf; text-transform:uppercase; letter-spacing:.16em; font-size:11px; font-weight:700; }
+    .hero-title { font-family:'Space Grotesk',sans-serif; font-size:34px; font-weight:700; line-height:1.12; margin:7px 0 8px; color:#f4f8fc; }
+    .hero-sub { color:#a9bbcc; font-size:14px; max-width:760px; }
+    .metric { border:1px solid #263b50; border-radius:15px; background:linear-gradient(145deg,#142438,#101c2b); padding:16px 18px; min-height:104px; }
+    .metric-label { color:#8fa4b9; font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.08em; }
+    .metric-value { color:#f4f8fc; font-family:'Space Grotesk',sans-serif; font-size:29px; font-weight:700; margin-top:8px; }
+    .metric-note { color:#6fdccf; font-size:11px; margin-top:2px; }
+    .ticket-card { background:#101e2d; border:1px solid #263a4f; border-radius:14px; padding:14px 16px; margin:7px 0; }
+    .muted { color:#91a4b8; font-size:12px; }
+    .pill { display:inline-block; padding:4px 9px; border-radius:99px; font-size:10px; font-weight:700; letter-spacing:.04em; background:#203449; color:#b9cbdc; }
+    .pill-critical { background:#552a32; color:#ffb7bd; }
+    .pill-high { background:#563d24; color:#ffd18c; }
+    .pill-normal { background:#183e40; color:#8de8d9; }
+    .section-kicker { color:#57d8ca; font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; margin-bottom:5px; }
+    div[data-testid="stTabs"] button { color:#9db0c4; }
+    div[data-testid="stTabs"] button[aria-selected="true"] { color:#5ce0d0; border-bottom-color:#5ce0d0; }
+    .stButton>button { border-radius:10px; border:1px solid #31556a; background:#153b4b; color:#eaf8f7; font-weight:700; }
+    .stButton>button:hover { border-color:#58ddcf; color:white; background:#1b4b58; }
+    .stTextArea textarea, .stTextInput input, [data-baseweb="select"] > div { background:#0d1a29 !important; color:#e8eef7 !important; border-color:#2a4056 !important; }
+    [data-testid="stDataFrame"] { border:1px solid #253a4e; border-radius:12px; overflow:hidden; }
+    .footer { color:#657c92; font-size:11px; padding:20px 0 5px; border-top:1px solid #1c3044; margin-top:30px; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+def load_demo() -> pd.DataFrame:
+    return pd.read_csv(ROOT / "data" / "demo_tickets.csv").fillna("")
+
+
+def to_tickets(frame: pd.DataFrame) -> list[Ticket]:
+    required = {"ticket_id", "customer", "channel", "subject", "message"}
+    missing = required - set(frame.columns)
+    if missing:
+        raise ValueError("Missing required columns: " + ", ".join(sorted(missing)))
+    tickets = []
+    for _, row in frame.iterrows():
+        tickets.append(
+            Ticket(
+                ticket_id=str(row["ticket_id"]),
+                customer=str(row["customer"]),
+                channel=str(row["channel"]),
+                subject=str(row["subject"]),
+                message=str(row["message"]),
+                status=str(row.get("status", "Open")),
+            )
+        )
+    return tickets
+
+
+def metric(label: str, value: str, note: str) -> None:
+    st.markdown(
+        f'<div class="metric"><div class="metric-label">{label}</div>'
+        f'<div class="metric-value">{value}</div><div class="metric-note">{note}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+if "tickets" not in st.session_state:
+    st.session_state.tickets = to_tickets(load_demo())
+if "decisions" not in st.session_state:
+    st.session_state.decisions = {}
+if "audit" not in st.session_state:
+    st.session_state.audit = []
+
+with st.sidebar:
+    st.markdown("## ◈ SentinelFlow")
+    st.caption("AI SUPPORT OPERATIONS")
+    st.markdown("---")
+    page = st.radio("WORKSPACE", ["Command center", "Queue & review", "Automation insights"], label_visibility="visible")
+    st.markdown("---")
+    st.markdown("**Workspace status**")
+    st.markdown('<span class="pill pill-normal">DEMO ENVIRONMENT</span>', unsafe_allow_html=True)
+    st.caption("Synthetic sample data · Session-only decisions")
+    st.markdown("---")
+    if st.button("↻ Reset demo workspace", use_container_width=True):
+        st.session_state.tickets = to_tickets(load_demo())
+        st.session_state.decisions = {}
+        st.session_state.audit = []
+        st.rerun()
+    st.caption("SentinelFlow · Portfolio MVP")
+
+tickets: list[Ticket] = st.session_state.tickets
+triages = {t.ticket_id: classify_ticket(t) for t in tickets}
+critical = sum(1 for x in triages.values() if x.priority == "Critical")
+high = sum(1 for x in triages.values() if x.priority == "High")
+open_count = sum(1 for t in tickets if st.session_state.decisions.get(t.ticket_id, "Open") == "Open")
+reviewed = len(st.session_state.decisions)
+
+st.markdown(
+    """
+    <div class="hero">
+      <div class="eyebrow">CUSTOMER EXPERIENCE INTELLIGENCE · LIVE WORKSPACE</div>
+      <div class="hero-title">Turn every customer message<br>into a clear next action.</div>
+      <div class="hero-sub">A human-in-the-loop support command center for intelligent triage, safer response drafting, and operational visibility.</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+if page == "Command center":
+    cols = st.columns(4)
+    with cols[0]: metric("Open tickets", str(open_count), "Awaiting a review decision")
+    with cols[1]: metric("Critical", str(critical), "Safety-first escalation")
+    with cols[2]: metric("High priority", str(high), "Needs timely agent attention")
+    with cols[3]: metric("Reviewed", str(reviewed), "Session decisions recorded")
+
+    left, right = st.columns([1.25, 1])
+    with left:
+        st.markdown("### Priority distribution")
+        dist = pd.Series([triages[t.ticket_id].priority for t in tickets]).value_counts().reindex(["Critical", "High", "Normal"], fill_value=0)
+        st.bar_chart(dist, color="#42d6c5", height=230)
+    with right:
+        st.markdown("### Recommended operating posture")
+        st.markdown(
+            f"""
+            <div class="ticket-card">
+              <div class="section-kicker">SAFETY FIRST</div>
+              <h3 style="margin:0 0 5px">{critical} critical case(s)</h3>
+              <div class="muted">Safety-related language is routed for immediate human review. Automated troubleshooting is intentionally disabled.</div>
+            </div>
+            <div class="ticket-card">
+              <div class="section-kicker">HUMAN CONTROL</div>
+              <h3 style="margin:0 0 5px">{open_count} open case(s)</h3>
+              <div class="muted">Drafts remain editable. Review decisions are local to this demo session; no external messages are sent.</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    st.markdown("### Latest support queue")
+    rows = []
+    for t in tickets:
+        tr = triages[t.ticket_id]
+        rows.append({"Ticket": t.ticket_id, "Customer": t.customer, "Subject": t.subject, "Intent": tr.intent, "Priority": tr.priority, "Sentiment": tr.sentiment, "Status": st.session_state.decisions.get(t.ticket_id, "Open")})
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+elif page == "Queue & review":
+    st.markdown("### Ticket review desk")
+    st.caption("Select a ticket to inspect the reasoning, edit the response, and record a human decision.")
+    with st.expander("＋ Import a ticket CSV", expanded=False):
+        st.write("Required columns: ticket_id, customer, channel, subject, message. Optional: status.")
+        uploaded = st.file_uploader("Upload CSV", type=["csv"], key="ticket_csv")
+        if uploaded is not None:
+            try:
+                imported = pd.read_csv(uploaded).fillna("")
+                new_tickets = to_tickets(imported)
+                if st.button("Load uploaded queue"):
+                    st.session_state.tickets = new_tickets
+                    st.session_state.decisions = {}
+                    st.session_state.audit = []
+                    st.rerun()
+            except Exception as exc:
+                st.error(f"Could not load CSV: {exc}")
+
+    ticket_ids = [t.ticket_id for t in tickets]
+    selected_id = st.selectbox("Select ticket", ticket_ids)
+    selected = next(t for t in tickets if t.ticket_id == selected_id)
+    result = triages[selected_id]
+    draft = draft_response(selected, result)
+
+    detail, recommendation = st.columns([1.05, 1])
+    with detail:
+        st.markdown("#### Customer message")
+        st.markdown(
+            f'<div class="ticket-card"><div class="muted">{selected.ticket_id} · {selected.channel} · {selected.customer}</div>'
+            f'<h3 style="margin:8px 0">{selected.subject}</h3><div style="color:#d5e0eb;line-height:1.6">{selected.message}</div></div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown("#### Triage assessment")
+        priority_class = "pill-critical" if result.priority == "Critical" else ("pill-high" if result.priority == "High" else "pill-normal")
+        st.markdown(f'<span class="pill {priority_class}">{result.priority.upper()}</span> &nbsp; <span class="pill">{result.intent}</span> &nbsp; <span class="pill">{result.sentiment}</span>', unsafe_allow_html=True)
+        st.caption(f"Heuristic confidence indicator: {result.confidence:.0%} · Not a calibrated ML probability")
+        for reason in result.reasons:
+            st.markdown(f"- {reason}")
+        st.info(result.recommended_action)
+    with recommendation:
+        st.markdown("#### Suggested response")
+        edited = st.text_area("Editable draft · review before use", value=draft, height=260, key=f"draft_{selected_id}")
+        st.caption("This is a draft only. SentinelFlow does not send messages.")
+        c1, c2 = st.columns(2)
+        with c1:
+            if st.button("✓ Approve draft", use_container_width=True, disabled=st.session_state.decisions.get(selected_id) == "Approved"):
+                st.session_state.decisions[selected_id] = "Approved"
+                st.session_state.audit.append({"time": datetime.now(timezone.utc).isoformat(), "ticket": selected_id, "decision": "Approved", "note": "Human reviewer approved the local draft."})
+                st.rerun()
+        with c2:
+            if st.button("↗ Escalate", use_container_width=True, disabled=st.session_state.decisions.get(selected_id) == "Escalated"):
+                st.session_state.decisions[selected_id] = "Escalated"
+                st.session_state.audit.append({"time": datetime.now(timezone.utc).isoformat(), "ticket": selected_id, "decision": "Escalated", "note": "Human reviewer escalated the ticket."})
+                st.rerun()
+        if st.button("Save edited draft to session", use_container_width=True):
+            st.session_state.audit.append({"time": datetime.now(timezone.utc).isoformat(), "ticket": selected_id, "decision": "Draft edited", "note": "Edited draft retained in current session only."})
+            st.success("Edit recorded in the session audit log.")
+
+    if st.session_state.audit:
+        st.markdown("#### Session audit trail")
+        st.dataframe(pd.DataFrame(st.session_state.audit), use_container_width=True, hide_index=True)
+
+else:
+    st.markdown("### Automation insights")
+    st.caption("Transparent operational signals derived from the current queue. These are not historical performance claims.")
+    summary = pd.DataFrame([
+        {"Signal": "Safety escalation", "Tickets": critical, "Meaning": "Critical safety language detected; human lead required"},
+        {"Signal": "Priority review", "Tickets": high, "Meaning": "Urgency or complaint signal detected"},
+        {"Signal": "Standard handling", "Tickets": len(tickets) - critical - high, "Meaning": "Draft can be prepared for agent review"},
+        {"Signal": "Human decisions", "Tickets": reviewed, "Meaning": "Approved or escalated within this browser session"},
+    ])
+    st.dataframe(summary, use_container_width=True, hide_index=True)
+    st.markdown("#### Queue-level recommendations")
+    if critical:
+        st.warning("Review all critical safety tickets before handling routine requests.")
+    if high:
+        st.info("Prioritize high-severity billing and service cases to reduce customer effort.")
+    if not critical and not high:
+        st.success("No critical or high-priority signals were detected in this queue.")
+    export_rows = []
+    for t in tickets:
+        tr = triages[t.ticket_id]
+        export_rows.append({"ticket_id": t.ticket_id, "intent": tr.intent, "priority": tr.priority, "sentiment": tr.sentiment, "reasons": " | ".join(tr.reasons), "decision": st.session_state.decisions.get(t.ticket_id, "Open")})
+    export = pd.DataFrame(export_rows).to_csv(index=False).encode("utf-8")
+    st.download_button("↓ Export triage report (CSV)", data=export, file_name="sentinelflow-triage-report.csv", mime="text/csv")
+
+st.markdown(
+    '<div class="footer">SENTINELFLOW · AI-ASSISTED, HUMAN-APPROVED · Synthetic demo data · No external messages are sent · Not a production ticketing system</div>',
+    unsafe_allow_html=True,
+)
