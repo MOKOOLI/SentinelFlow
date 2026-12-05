@@ -14,6 +14,7 @@ SentinelFlow is designed to demonstrate more than a chatbot integration: it conn
 - [4-minute interview demo script](docs/interview-demo-script.md)
 - [Cross-industry operating model and pilot KPI framework](docs/industry-adaptation.md)
 - [Architecture and decision boundaries](docs/architecture.md)
+- [Integration readiness and deployment checklist](docs/integration-readiness.md)
 
 ## Why it matters
 
@@ -34,6 +35,7 @@ Support teams spend time classifying messages, identifying urgent cases, writing
 - **Multi-agent orchestration:** five auditable specialist stages for intake, deterministic triage, policy retrieval, response drafting, and safety/governance review. Only the optional response stage can use the LLM adapter; automatic sending is always disabled.
 - **Agent evaluation lab:** a synthetic labelled regression set measuring priority and policy accuracy, safety and sensitive-data recall, policy abstention, and human-gate invariants, with case-level CSV export.
 - **Agent observability & replay:** session-scoped replay snapshots plus optional Neon-backed durable run metadata, execution history, stage status timeline, output fingerprints, failure capture, and CSV export. Durable records omit raw ticket text and drafts.
+- **Integration readiness center:** safe environment-presence checks, live Neon connectivity status, webhook smoke-test prerequisites, and explicit pilot boundaries. Secret values are never displayed.
 - **Audit trail:** session-level record of human decisions.
 - **Safety boundary:** safety-related messages are marked Critical and directed to a qualified human.
 
