@@ -217,5 +217,7 @@ def process_verified_stripe_event(conn, event: dict[str, Any]) -> str:
         return "processed"
     except StripeWebhookProcessingError:
         raise
-    except Exception:
-        raise StripeWebhookProcessingError("Stripe event processing failed; transaction was rolled back.") from None
+    except Exception as exc:
+        # Preserve the database exception as an internal cause for secure logs
+        # and tests; callers still receive the same generic public message.
+        raise StripeWebhookProcessingError("Stripe event processing failed; transaction was rolled back.") from exc
