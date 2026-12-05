@@ -91,7 +91,7 @@ def test_loader_rejects_unbounded_parameters(kwargs):
     conn.execute.return_value.fetchone.return_value = ("owner", "tenant-id")
     with pytest.raises(ValueError):
         load_detection_events(conn, **kwargs)
-    assert conn.execute.call_count == 1
+    assert conn.execute.call_count == 0
 
 
 def test_naive_reference_time_is_rejected():
