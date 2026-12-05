@@ -3,7 +3,7 @@ from __future__ import annotations
 import html
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -17,6 +17,7 @@ from sentinelflow.validation import validate_ticket_frame  # noqa: E402
 from sentinelflow.llm_assist import generate_assisted_draft  # noqa: E402
 from sentinelflow.evaluation import evaluate_dataset  # noqa: E402
 from sentinelflow.knowledge import build_policy_context, retrieve_policy  # noqa: E402
+from sentinelflow.sla import build_sla_rows  # noqa: E402
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -67,6 +68,26 @@ def load_demo() -> pd.DataFrame:
     return pd.read_csv(ROOT / "data" / "demo_tickets.csv").fillna("")
 
 
+def demo_sla_timestamps(frame: pd.DataFrame) -> dict[str, str]:
+    """Generate clearly synthetic, session-relative timestamps for bundled demo rows."""
+    now = datetime.now(timezone.utc)
+    age_minutes = [25, 210, 90, 120, 0, 1800, 80]
+    return {
+        str(row["ticket_id"]): (now - timedelta(minutes=age_minutes[index % len(age_minutes)])).isoformat()
+        for index, (_, row) in enumerate(frame.iterrows())
+    }
+
+
+def imported_sla_timestamps(frame: pd.DataFrame) -> dict[str, str]:
+    """Use only supplied timestamps; missing values remain unknown."""
+    if "received_at_utc" not in frame.columns:
+        return {str(row["ticket_id"]): "" for _, row in frame.iterrows()}
+    return {
+        str(row["ticket_id"]): str(row.get("received_at_utc", "")).strip()
+        for _, row in frame.iterrows()
+    }
+
+
 def to_tickets(frame: pd.DataFrame) -> list[Ticket]:
     frame = validate_ticket_frame(frame)
     tickets = []
@@ -107,7 +128,7 @@ with st.sidebar:
     st.markdown("## ◈ SentinelFlow")
     st.caption("AI SUPPORT OPERATIONS")
     st.markdown("---")
-    page = st.radio("WORKSPACE", ["Command center", "Queue & review", "Knowledge base", "Automation insights", "Triage evaluation"], label_visibility="visible")
+    page = st.radio("WORKSPACE", ["Command center", "SLA command center", "Queue & review", "Knowledge base", "Automation insights", "Triage evaluation"], label_visibility="visible")
     st.markdown("---")
     st.markdown("**Workspace status**")
     st.markdown('<span class="pill pill-normal">DEMO ENVIRONMENT</span>', unsafe_allow_html=True)
@@ -176,6 +197,81 @@ if page == "Command center":
         tr = triages[t.ticket_id]
         rows.append({"Ticket": t.ticket_id, "Customer": t.customer, "Subject": t.subject, "Intent": tr.intent, "Priority": tr.priority, "Sentiment": tr.sentiment, "Status": st.session_state.decisions.get(t.ticket_id, "Open")})
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+elif page == "SLA command center":
+    st.markdown("### SLA command center")
+    st.caption("Illustrative first-response targets for the synthetic demo queue. These are not contractual service commitments.")
+    now_utc = datetime.now(timezone.utc)
+    sla_input = []
+    for ticket in tickets:
+        triage = triages[ticket.ticket_id]
+        sla_input.append({
+            "ticket_id": ticket.ticket_id,
+            "customer": ticket.customer,
+            "subject": ticket.subject,
+            "priority": triage.priority,
+            "received_at_utc": st.session_state.sla_received_at.get(ticket.ticket_id, ""),
+            "decision": st.session_state.decisions.get(ticket.ticket_id, "Open"),
+        })
+    sla_rows = build_sla_rows(sla_input, now=now_utc)
+    breached = sum(row["status"] == "Breached" for row in sla_rows)
+    at_risk = sum(row["status"] == "At risk" for row in sla_rows)
+    on_track = sum(row["status"] == "On track" for row in sla_rows)
+    unknown = sum(row["status"] == "Unknown" for row in sla_rows)
+    k1, k2, k3, k4 = st.columns(4)
+    with k1: metric("SLA breached", str(breached), "Past illustrative response target")
+    with k2: metric("At risk", str(at_risk), "Within the warning window")
+    with k3: metric("On track", str(on_track), "Time remains")
+    with k4: metric("Unknown", str(unknown), "Timestamp unavailable or invalid")
+
+    st.markdown("#### Response targets")
+    st.dataframe(pd.DataFrame([
+        {"Priority": "Critical", "First response target": "1 hour"},
+        {"Priority": "High", "First response target": "4 hours"},
+        {"Priority": "Normal", "First response target": "24 hours"},
+    ]), use_container_width=True, hide_index=True)
+    st.caption("Targets are demo assumptions only. Configure approved business hours, holidays, pause rules, and contractual targets before any operational use.")
+
+    status_counts = pd.Series(
+        [row["status"] for row in sla_rows]
+    ).value_counts().reindex(["Breached", "At risk", "On track", "Unknown"], fill_value=0)
+    left, right = st.columns([1, 1.2])
+    with left:
+        st.markdown("#### Queue health")
+        st.bar_chart(status_counts, color="#42d6c5", height=230)
+    with right:
+        st.markdown("#### Escalation guidance")
+        if breached:
+            st.error(f"{breached} ticket(s) are beyond the illustrative response target. Review the oldest breached cases first.")
+        elif at_risk:
+            st.warning(f"{at_risk} ticket(s) are approaching the illustrative response deadline.")
+        else:
+            st.success("No timestamped ticket is currently breached or in the warning window.")
+        if unknown:
+            st.info(f"{unknown} ticket(s) have no valid received_at_utc value. Their SLA state is unknown, not assumed on time.")
+
+    st.markdown("#### Prioritized SLA queue")
+    display_rows = []
+    for row in sla_rows:
+        received = row["received_at_utc"]
+        due = row["due_at_utc"]
+        remaining = row["remaining_minutes"]
+        display_rows.append({
+            "Ticket": row["ticket_id"],
+            "Customer": row["customer"],
+            "Subject": row["subject"],
+            "Priority": row["priority"],
+            "SLA state": row["status"],
+            "Received (UTC)": received.strftime("%Y-%m-%d %H:%M") if received else "Unknown",
+            "Target": f"{row['target_hours']}h" if row["target_hours"] else "—",
+            "Time remaining": (f"{remaining:.0f} min" if remaining >= 0 else f"{abs(remaining):.0f} min overdue") if remaining is not None else "Unknown",
+            "Due (UTC)": due.strftime("%Y-%m-%d %H:%M") if due else "Unknown",
+            "Review decision": row["decision"],
+        })
+    st.dataframe(pd.DataFrame(display_rows), use_container_width=True, hide_index=True)
+    st.caption(f"Calculated at {now_utc.strftime('%Y-%m-%d %H:%M:%S UTC')}. Demo timestamps are generated at session load; imported tickets require an explicit timezone-aware received_at_utc column.")
+    export = pd.DataFrame(display_rows).to_csv(index=False).encode("utf-8")
+    st.download_button("↓ Export SLA queue (CSV)", data=export, file_name="sentinelflow-sla-queue.csv", mime="text/csv")
 
 elif page == "Queue & review":
     st.markdown("### Ticket review desk")
