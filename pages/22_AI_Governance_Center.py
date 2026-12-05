@@ -130,24 +130,27 @@ pending = [item for item in reversed(records) if item.review_status == "pending"
 if not pending:
     st.success("All recorded runs have a review decision.")
 else:
-    selected = st.selectbox(
-        "Select a model run",
-        pending,
-        format_func=lambda item: f"{item.run_id} · {item.model} · {item.created_at_utc}",
-    )
-    decision = st.selectbox(
-        "Review decision",
-        ["verified", "needs_revision", "rejected"],
-        format_func=lambda value: {
-            "verified": "Verified by analyst",
-            "needs_revision": "Needs revision",
-            "rejected": "Rejected",
-        }[value],
-    )
-    if st.button("Save human review decision", type="primary"):
-        updated = set_review_status(records, selected.run_id, decision)
-        st.session_state[records_key] = list(updated)[-200:]
-        st.success("Review decision saved to this session.")
-        st.rerun()
+    if context.role == Role.AUDITOR:
+        st.info("Auditor access is read-only. Owner or Admin must record review decisions.")
+    else:
+        selected = st.selectbox(
+            "Select a model run",
+            pending,
+            format_func=lambda item: f"{item.run_id} · {item.model} · {item.created_at_utc}",
+        )
+        decision = st.selectbox(
+            "Review decision",
+            ["verified", "needs_revision", "rejected"],
+            format_func=lambda value: {
+                "verified": "Verified by analyst",
+                "needs_revision": "Needs revision",
+                "rejected": "Rejected",
+            }[value],
+        )
+        if st.button("Save human review decision", type="primary"):
+            updated = set_review_status(records, selected.run_id, decision)
+            st.session_state[records_key] = list(updated)[-200:]
+            st.success("Review decision saved to this session.")
+            st.rerun()
 
 st.caption("No generated text, customer data, case identifiers, or raw evidence are retained in this governance ledger. Token counts are not monetary cost estimates. Human review is mandatory.")
