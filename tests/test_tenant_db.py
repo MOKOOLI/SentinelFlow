@@ -3,7 +3,24 @@ from unittest.mock import Mock
 import pytest
 
 from sentinelflow.tenant_access import Role
-from sentinelflow.tenant_db import set_tenant_context
+from sentinelflow.tenant_db import set_identity_subject, set_tenant_context
+
+
+def test_verified_identity_subject_is_parameterized():
+    conn = Mock()
+    set_identity_subject(conn, idp_subject="oidc-subject-123")
+    conn.execute.assert_called_once_with(
+        "SELECT set_config('app.idp_subject', %s, true)",
+        ("oidc-subject-123",),
+    )
+
+
+def test_blank_or_oversized_identity_subject_is_rejected():
+    conn = Mock()
+    for value in ("", "   ", "x" * 513, None):
+        with pytest.raises(ValueError):
+            set_identity_subject(conn, idp_subject=value)
+    conn.execute.assert_not_called()
 
 
 def test_context_uses_parameterized_transaction_local_settings():
