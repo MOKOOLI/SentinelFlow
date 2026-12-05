@@ -37,6 +37,7 @@ def test_sync_inserts_only_new_finding_and_records_creation_history():
                    explanation="Reason", recommended_action="Review",
                    detected_at=datetime.now(timezone.utc))
     conn.execute.side_effect = [
+        Mock(fetchone=Mock(return_value=(USER, TENANT, "auditor"))),
         Mock(fetchone=Mock(return_value=(CASE,))),
         Mock(),
     ]
@@ -53,7 +54,10 @@ def test_update_rejects_unknown_status():
 
 def test_update_case_not_found_is_tenant_scoped():
     conn = context()
-    conn.execute.side_effect = [Mock(fetchone=Mock(return_value=None))]
+    conn.execute.side_effect = [
+        Mock(fetchone=Mock(return_value=(USER, TENANT, "auditor"))),
+        Mock(fetchone=Mock(return_value=None)),
+    ]
     with pytest.raises(LookupError):
         update_risk_case(conn, case_id=CASE, status="investigating")
     assert "tenant_id = current_setting('app.tenant_id', true)::uuid" in conn.execute.call_args.args[0]
@@ -63,7 +67,7 @@ def test_assignee_must_be_active_tenant_member():
     assignee = str(uuid4())
     conn = context()
     conn.execute.side_effect = [
-        Mock(fetchone=Mock(return_value=(1,))),
+        Mock(fetchone=Mock(return_value=(USER, TENANT, "auditor"))),
         Mock(fetchone=Mock(return_value=None)),
     ]
     with pytest.raises(ValueError):
