@@ -103,13 +103,14 @@ def test_transfer_ownership_demotes_current_owner_before_promoting_target():
     conn.execute.side_effect = [
         Result(one=(TENANT,)), Result(one=("owner", USER)),
         Result(one=(USER,)), Result(one=("analyst", "active")),
-        Result(), Result(), Result(),
+        Result(), Result(), Result(), Result(one=(TENANT,)), Result(),
     ]
     transfer_ownership(conn, target_user_id=OTHER)
     first_update = conn.execute.call_args_list[4].args[0]
     second_update = conn.execute.call_args_list[5].args[0]
     assert "role = 'admin'" in first_update
     assert "role = 'owner'" in second_update
+    assert "set_config('app.role'" in conn.execute.call_args_list[8].args[0]
 
 
 def test_list_members_maps_roles_and_statuses():
