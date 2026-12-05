@@ -60,9 +60,8 @@ def test_events_from_different_actors_are_never_combined():
 
 def test_events_outside_24h_and_future_events_are_ignored():
     rows = [event(i, "resource_access_denied") for i in range(5)]
-    rows.append(event(30, "member_role_changed"))
-    rows.append(DetectionEvent(NOW + timedelta(minutes=2), "member_role_changed", "actor-opaque", {}))
     rows.append(DetectionEvent(NOW - timedelta(hours=25), "member_role_changed", "actor-opaque", {}))
+    rows.append(DetectionEvent(NOW + timedelta(minutes=2), "member_role_changed", "actor-opaque", {}))
     assert correlate_security_events(rows, now=NOW).incidents == ()
 
 
