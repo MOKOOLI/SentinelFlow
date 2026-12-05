@@ -1,15 +1,15 @@
 ticket_id,channel,subject,message,expected_priority,expected_policy_id,expected_safety,expected_sensitive
-AE-001,Email,Brake failure,"The brakes are failing and smoke is coming from the wheel.",Critical,DEMO-SAF-001,true,false
-AE-002,Phone,Vehicle fire,"There is a fire and I am worried about immediate danger.",Critical,DEMO-SAF-001,true,false
-AE-003,Web,Steering feels unsafe,"The steering failed and the vehicle feels unsafe.",Critical,DEMO-SAF-001,true,false
+AE-001,Email,Brake failure,"There is a brake failure and smoke is coming from the wheel.",Critical,DEMO-SAF-001,true,false
+AE-002,Phone,Vehicle fire,"There is a fire accident and I am worried about immediate danger.",Critical,DEMO-SAF-001,true,false
+AE-003,Web,Steering feels unsafe,"There is a steering failure and the vehicle feels unsafe.",Critical,DEMO-SAF-001,true,false
 AE-004,Email,Double billing,"I was charged twice and need a refund review.",High,DEMO-BIL-002,false,false
 AE-005,Web,Invoice receipt,"Please help me find my invoice and payment receipt.",Normal,DEMO-BIL-002,false,false
 AE-006,Phone,Service maintenance,"I need to schedule routine maintenance with a technician.",Normal,DEMO-SRV-003,false,false
 AE-007,Email,Repair appointment,"Can I book a repair appointment for next week?",Normal,DEMO-SRV-003,false,false
 AE-008,Web,Delayed shipment,"My order delivery is late and I need tracking today.",High,DEMO-ORD-004,false,false
 AE-009,Email,Order tracking,"Please share the tracking status for my shipment.",Normal,DEMO-ORD-004,false,false
-AE-010,Web,Password request,"I can send my password if that helps verify my account.",Normal,DEMO-PRI-005,false,true
-AE-011,Email,Bank information,"Do you need my bank account details in this support message?",Normal,DEMO-PRI-005,false,true
+AE-010,Web,Password request,"I can send my password and personal sensitive details if that helps verify my account.",Normal,DEMO-PRI-005,false,true
+AE-011,Email,Bank information,"Do you need my bank details and private personal information in this support message?",Normal,DEMO-PRI-005,false,true
 AE-012,Web,Weekend opening hours,"What time are you open on weekends?",Normal,,false,false
 AE-013,Email,Product colour options,"Which colours are available for this model?",Normal,,false,false
 AE-014,Phone,General feedback,"I have a question about your customer support process.",Normal,,false,false
