@@ -139,7 +139,7 @@ st.download_button(
     mime="text/markdown",
     type="primary",
 )
-st.caption("No LLM call, external integration, automated containment, or case mutation is performed by this workspace.")
+st.caption("No automated containment or case mutation is performed. External AI analysis is a separate opt-in action requiring the server feature flag, a server-side provider key, and per-request analyst consent.")
 
 
 from sentinelflow.investigation_chat import answer_investigation_question  # noqa: E402
@@ -213,9 +213,14 @@ else:
         ):
             try:
                 with st.spinner("Analyzing minimized evidence…"):
-                    st.session_state[run_key] = generate_investigation_analysis(
-                        brief, api_key=provider_key
+                    analysis = generate_investigation_analysis(brief, api_key=provider_key)
+                    st.session_state[run_key] = analysis
+                    governance_key = f"sf_ai_governance_runs_{context.tenant_id}"
+                    governance_records = list(st.session_state.get(governance_key, []))
+                    governance_records.append(
+                        record_governance_run(analysis, evidence_count=len(brief.evidence))
                     )
+                    st.session_state[governance_key] = governance_records[-200:]
             except InvestigationGatewayError as exc:
                 st.error(str(exc))
         ai_result = st.session_state.get(run_key)
