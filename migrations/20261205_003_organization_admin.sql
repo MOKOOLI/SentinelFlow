@@ -113,3 +113,18 @@ DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW
 WHEN (OLD.role = 'owner' OR NEW.role = 'owner' OR OLD.status = 'active')
 EXECUTE FUNCTION public.sf_require_active_tenant_owner();
+
+-- Invitation creators follow the same least-privilege role boundary.
+DROP POLICY IF EXISTS sf_invitation_admin_insert ON public.sf_tenant_invitations;
+CREATE POLICY sf_invitation_admin_insert
+ON public.sf_tenant_invitations FOR INSERT
+WITH CHECK (
+    tenant_id::text = current_setting('app.tenant_id', true)
+    AND (
+        current_setting('app.role', true) = 'owner'
+        OR (
+            current_setting('app.role', true) = 'admin'
+            AND role IN ('analyst', 'auditor')
+        )
+    )
+);
