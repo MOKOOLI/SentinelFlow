@@ -28,7 +28,12 @@ st.markdown(
 st.markdown("# ◈ Organization Members")
 st.caption("Invite teammates with least-privilege workspace roles")
 
-if not oidc_configured(st.secrets) or not st.user.is_logged_in:
+try:
+    app_secrets = st.secrets
+except Exception:
+    app_secrets = {}
+
+if not oidc_configured(app_secrets) or not st.user.is_logged_in:
     st.error("Sign in through the configured organization identity provider to manage members.")
     st.stop()
 
