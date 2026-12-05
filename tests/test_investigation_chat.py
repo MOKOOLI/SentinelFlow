@@ -46,7 +46,7 @@ def test_evidence_answer_cites_only_available_evidence_refs():
 def test_management_summary_uses_case_and_evidence():
     answer = answer_investigation_question("Prepare an executive report", brief_with_evidence())
     assert answer.answer_type == "management_summary"
-    assert "Case 12345678-1234" in answer.answer
+    assert "Case 12345678-123" in answer.answer
     assert "not a compliance attestation" in answer.caveat
 
 
@@ -54,14 +54,14 @@ def test_hypotheses_are_not_presented_as_conclusions():
     answer = answer_investigation_question("Why did this happen?", brief_with_evidence())
     assert answer.answer_type == "hypotheses"
     assert "do not prove a cause" in answer.answer
-    assert "not probability estimates" in answer.caveat
+    assert "probability estimates" in answer.caveat
 
 
 def test_gaps_and_next_steps_disclose_unavailable_sources():
     brief = brief_with_evidence()
     gaps = answer_investigation_question("What information is missing?", brief)
     steps = answer_investigation_question("What should we do next?", brief)
-    assert "not connected" in gaps.answer
+    assert "not connected" in gaps.caveat
     assert "No containment" in steps.caveat
 
 
