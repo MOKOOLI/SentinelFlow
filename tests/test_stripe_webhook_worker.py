@@ -14,17 +14,20 @@ DIGEST = "a" * 64
 class Result:
     def __init__(self, row=None, rows=None):
         self.row, self.rows = row, rows or []
+
     def fetchone(self):
         return self.row
+
     def fetchall(self):
         return self.rows
 
 
 class FakeConnection:
-    def __init__(self, receipt_insert=True, existing=None, account=None, subscription=None):
+    def __init__(self, receipt_insert=True, existing=None, account=None, subscription=None, write_result=(1,)):
         self.calls = []
         self.receipt_insert, self.existing = receipt_insert, existing
         self.account, self.subscription = account, subscription
+        self.write_result = write_result
         self.committed = self.rolled_back = False
 
     @contextmanager
@@ -49,6 +52,10 @@ class FakeConnection:
             return Result(rows=[(TENANT,)] if self.account else [])
         if "SELECT plan_code" in sql:
             return Result(row=self.subscription)
+        if "UPDATE public.sf_tenant_billing_accounts" in sql:
+            return Result(row=(1,))
+        if "INSERT INTO public.sf_tenant_subscriptions" in sql or "INSERT INTO public.sf_billing_invoices" in sql:
+            return Result(row=self.write_result)
         return Result(row=(1,))
 
 
@@ -100,12 +107,26 @@ def test_checkout_cannot_overwrite_a_different_customer_mapping():
     assert conn.rolled_back
 
 
+def test_checkout_conflicting_non_stripe_subscription_fails_closed():
+    conn = FakeConnection(account=(None,), write_result=None)
+    with pytest.raises(StripeWebhookProcessingError, match="non-Stripe subscription"):
+        process_verified_stripe_event(conn, checkout_event())
+    assert conn.rolled_back and not conn.committed
+
+
 def test_subscription_tenant_is_resolved_from_stored_customer_mapping():
     conn = FakeConnection(account=("cus_test_1",), subscription=("team",))
     assert process_verified_stripe_event(conn, subscription_event()) == "processed"
     sql = [call[0] for call in conn.calls]
     assert any("SELECT tenant_id::text" in q for q in sql)
     assert any("INSERT INTO public.sf_tenant_subscriptions" in q for q in sql)
+
+
+def test_subscription_conflicting_non_stripe_provider_fails_closed():
+    conn = FakeConnection(account=("cus_test_1",), subscription=None, write_result=None)
+    with pytest.raises(StripeWebhookProcessingError, match="non-Stripe subscription"):
+        process_verified_stripe_event(conn, subscription_event())
+    assert conn.rolled_back and not conn.committed
 
 
 def test_subscription_without_mapping_or_plan_is_rejected():
@@ -127,6 +148,19 @@ def test_invoice_upsert_uses_mapped_tenant():
     conn = FakeConnection(account=("cus_test_1",))
     assert process_verified_stripe_event(conn, event) == "processed"
     assert any("INSERT INTO public.sf_billing_invoices" in call[0] for call in conn.calls)
+
+
+def test_invoice_reference_owned_by_another_tenant_fails_closed():
+    event = {
+        "event_id": "evt_invoice_collision", "payload_sha256": DIGEST,
+        "event_type": "invoice.paid", "customer_ref": "cus_test_1",
+        "invoice_ref": "in_test_1", "invoice_status": "paid",
+        "currency": "USD", "amount_due_minor": 4900, "amount_paid_minor": 4900,
+    }
+    conn = FakeConnection(account=("cus_test_1",), write_result=None)
+    with pytest.raises(StripeWebhookProcessingError, match="different tenant"):
+        process_verified_stripe_event(conn, event)
+    assert conn.rolled_back and not conn.committed
 
 
 def test_invoice_amount_is_validated_before_database_write():
