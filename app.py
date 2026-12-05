@@ -20,6 +20,7 @@ from sentinelflow.knowledge import build_policy_context, retrieve_policy  # noqa
 from sentinelflow.sla import build_sla_rows  # noqa: E402
 from sentinelflow.agents import run_agent_workflow  # noqa: E402
 from sentinelflow.agent_evaluation import evaluate_agent_workflow  # noqa: E402
+from sentinelflow.business_case import estimate_capacity_hours  # noqa: E402
 from sentinelflow.observability import (  # noqa: E402
     make_replay_snapshot, run_observed_workflow, ticket_from_snapshot,
 )
@@ -252,7 +253,7 @@ if page == "Executive overview":
     with c3:
         eligible_share = st.slider("Share of tickets eligible for assistance", min_value=0, max_value=100, value=60, step=5, key="impact_eligible_share")
     workdays = st.number_input("Workdays per year", min_value=1, max_value=366, value=250, step=5, key="impact_workdays")
-    estimated_hours = daily_volume * workdays * minutes_released * (eligible_share / 100) / 60
+    estimated_hours = estimate_capacity_hours(daily_volume, workdays, minutes_released, eligible_share)
     metric("Potential annual agent capacity released", f"{estimated_hours:,.0f} hours", "Scenario output only · validate with a controlled pilot")
     st.caption("Formula: daily ticket volume × workdays × potential minutes released × eligible share ÷ 60. A real business case requires baseline measurement, quality checks, and an A/B or phased pilot.")
 
