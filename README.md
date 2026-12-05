@@ -19,6 +19,7 @@ Support teams spend time classifying messages, identifying urgent cases, writing
 - **Operational visibility:** queue metrics, priority distribution, review decisions, and CSV triage export.
 - **Triage evaluation lab:** a 15-case synthetic labelled regression set with intent accuracy, priority accuracy, safety recall, critical false-negative count, and case-by-case comparisons.
 - **Policy knowledge base:** deterministic keyword retrieval over clearly synthetic policy examples, with source IDs, matched terms, reviewer-controlled draft enrichment, and abstention when no relevant source is found.
+- **SLA command center:** illustrative priority-based first-response targets, breach / at-risk / on-track / unknown states, a prioritized queue, and CSV export. Missing timestamps remain unknown; bundled demo timestamps are generated per session.
 - **Audit trail:** session-level record of human decisions.
 - **Safety boundary:** safety-related messages are marked Critical and directed to a qualified human.
 
@@ -83,6 +84,8 @@ GitHub Actions runs the test suite on pushes to main / feature branches and pull
 - [x] Optional LLM adapter with structured output checks and deterministic fallback
 - [x] Synthetic triage evaluation harness and safety regression checks
 - [x] Demo policy retrieval with source attribution and safe abstention (synthetic content only)
+- [x] Demo SLA deadline calculations with explicit timestamp provenance and unknown-state handling
+- [ ] Business-hours calendars, holiday rules, SLA pause/resume events, and approved contractual targets
 - [ ] Production policy ingestion, versioning, access control, and approval workflow
 - [ ] Persistent audit events and role-based access
 - [ ] Tenant isolation and secure retention/deletion controls
