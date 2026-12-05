@@ -16,6 +16,7 @@ from sentinelflow.tenant_access import Role  # noqa: E402
 from sentinelflow.tenant_context import TenantContextError, load_tenant_context  # noqa: E402
 from sentinelflow.provider_budget import BudgetGuardError, BudgetPolicy  # noqa: E402
 from sentinelflow.postgres_budget import PostgresBudgetGuard  # noqa: E402
+from sentinelflow.tenant_ai_plans import get_tenant_ai_plan  # noqa: E402
 
 st.set_page_config(page_title="AI Governance Center | SentinelFlow", page_icon="◈", layout="wide")
 st.markdown("""
@@ -72,7 +73,11 @@ if context.role not in {Role.OWNER, Role.ADMIN, Role.AUDITOR}:
 
 st.markdown("### Provider budget & rate guard")
 try:
-    policy = BudgetPolicy.from_env()
+    with psycopg.connect(database_url, connect_timeout=5) as plan_conn:
+        active_plan = get_tenant_ai_plan(plan_conn, context)
+    if active_plan is None:
+        raise BudgetGuardError("No organization AI plan is assigned.")
+    policy = active_plan.budget_policy()
     persistent_budget_guard = PostgresBudgetGuard(database_url)
     budget = persistent_budget_guard.snapshot(
         str(context.tenant_id), str(context.user_id), context.role, policy
@@ -85,8 +90,10 @@ try:
     )
     b3.metric("Active requests", f'{budget["active_requests"]}/{policy.max_concurrent}')
     st.caption(
-        f'Rate window: {policy.window_seconds}s. These are token units, not monetary cost. '
-        "Usage is read from the shared PostgreSQL ledger; the migration and least-privilege grants must be applied before this panel becomes available."
+        f'Plan: {active_plan.plan_code.title()} · Rate window: {policy.window_seconds}s · '
+        f'External AI: {"enabled" if active_plan.external_ai_enabled else "disabled"} · '
+        f'Approved models: {", ".join(active_plan.allowed_models) if active_plan.allowed_models else "none"} · '
+        "Token units are not monetary cost. Usage is read from the shared PostgreSQL ledger."
     )
 except BudgetGuardError as exc:
     st.error(f"Budget policy configuration is invalid: {exc}")
