@@ -52,7 +52,9 @@ class FakeConnection:
             return Result(rows=[(TENANT,)] if self.account else [])
         if "SELECT plan_code" in sql:
             return Result(row=self.subscription)
-        if "RETURNING tenant_id" in sql:
+        if "UPDATE public.sf_tenant_billing_accounts" in sql:
+            return Result(row=(1,))
+        if "INSERT INTO public.sf_tenant_subscriptions" in sql or "INSERT INTO public.sf_billing_invoices" in sql:
             return Result(row=self.write_result)
         return Result(row=(1,))
 
