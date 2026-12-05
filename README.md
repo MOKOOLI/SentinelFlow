@@ -2,7 +2,18 @@
 
 > Turn incoming customer messages into structured, prioritized, human-reviewed support actions.
 
+**For hiring managers:** start with the [Employer Showcase](docs/employer-showcase.md) for the business case, architecture evidence, honest capability boundaries, and a concise interview walkthrough. The Streamlit app opens with an Executive overview designed to explain the product before diving into implementation details.
+
 SentinelFlow is a portfolio MVP demonstrating practical AI automation and support-operations product design. It combines explainable ticket triage, response drafting, a human review desk, escalation controls, and queue analytics in a premium Streamlit workspace.
+
+## Employer-facing product story
+
+SentinelFlow is designed to demonstrate more than a chatbot integration: it connects workflow design, explainable decisions, grounded knowledge retrieval, human governance, evaluation, and operational observability. The Executive overview includes a clearly labelled scenario calculator; its outputs are assumptions-based planning estimates, not measured savings or ROI.
+
+- [Employer showcase and case study](docs/employer-showcase.md)
+- [4-minute interview demo script](docs/interview-demo-script.md)
+- [Cross-industry operating model and pilot KPI framework](docs/industry-adaptation.md)
+- [Architecture and decision boundaries](docs/architecture.md)
 
 ## Why it matters
 
@@ -100,7 +111,7 @@ GitHub Actions runs the test suite on pushes to main / feature branches and pull
 
 ## What this project demonstrates
 
-AI workflow design · Python · Streamlit · explainable automation · customer-support operations · human-in-the-loop controls · safety-aware routing · product architecture · test-driven development
+AI workflow design · Python · Streamlit · explainable automation · customer-support operations · human-in-the-loop controls · safety-aware routing · product architecture · evaluation design · operational observability · test-driven development
 
 ---
 

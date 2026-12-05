@@ -20,6 +20,7 @@ from sentinelflow.knowledge import build_policy_context, retrieve_policy  # noqa
 from sentinelflow.sla import build_sla_rows  # noqa: E402
 from sentinelflow.agents import run_agent_workflow  # noqa: E402
 from sentinelflow.agent_evaluation import evaluate_agent_workflow  # noqa: E402
+from sentinelflow.business_case import estimate_capacity_hours  # noqa: E402
 from sentinelflow.observability import (  # noqa: E402
     make_replay_snapshot, run_observed_workflow, ticket_from_snapshot,
 )
@@ -143,7 +144,7 @@ with st.sidebar:
     st.markdown("## ◈ SentinelFlow")
     st.caption("AI SUPPORT OPERATIONS")
     st.markdown("---")
-    page = st.radio("WORKSPACE", ["Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Agent evaluation", "Agent observability", "Automation insights", "Triage evaluation"], label_visibility="visible")
+    page = st.radio("WORKSPACE", ["Executive overview", "Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Agent evaluation", "Agent observability", "Automation insights", "Triage evaluation"], label_visibility="visible")
     st.markdown("---")
     st.markdown("**Workspace status**")
     st.markdown('<span class="pill pill-normal">DEMO ENVIRONMENT</span>', unsafe_allow_html=True)
@@ -181,7 +182,119 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-if page == "Command center":
+if page == "Executive overview":
+    st.markdown("## Executive overview")
+    st.caption("A hiring-manager view of the product: business problem, workflow design, controls, and measurable evaluation surfaces.")
+    st.markdown(
+        """
+        <div class="hero">
+          <div class="eyebrow">AI AUTOMATION · CUSTOMER OPERATIONS · HUMAN GOVERNANCE</div>
+          <div class="hero-title">From unstructured support<br>messages to controlled action.</div>
+          <div class="hero-sub">SentinelFlow demonstrates how an AI-assisted support operation can classify demand, surface risk, retrieve grounded guidance, prepare a response, and keep a human accountable for the final decision.</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    eval_path = ROOT / "data" / "agent_evaluation_cases.csv"
+    try:
+        evaluation_case_count = len(pd.read_csv(eval_path))
+    except (FileNotFoundError, pd.errors.ParserError):
+        evaluation_case_count = 0
+
+    k1, k2, k3, k4 = st.columns(4)
+    with k1: metric("Demo tickets", str(len(tickets)), "Synthetic queue loaded in this session")
+    with k2: metric("Critical signals", str(critical), "Current queue · requires human review")
+    with k3: metric("Evaluation cases", str(evaluation_case_count), "Synthetic regression scenarios")
+    with k4: metric("Workflow stages", "5", "Intake → triage → knowledge → response → governance")
+
+    st.markdown("### How the operating model works")
+    stages = [
+        ("01", "Intake", "Normalize incoming ticket fields and retain source context"),
+        ("02", "Triage", "Classify intent, priority, sentiment, and explainable reasons"),
+        ("03", "Knowledge", "Retrieve a cited demo policy or abstain when evidence is weak"),
+        ("04", "Response", "Prepare an editable local or optional LLM-assisted draft"),
+        ("05", "Safety & governance", "Flag risks and enforce mandatory human approval"),
+    ]
+    stage_cols = st.columns(5)
+    for col, (number, name, description) in zip(stage_cols, stages):
+        with col:
+            st.markdown(
+                f'<div class="ticket-card" style="min-height:180px"><div class="section-kicker">STAGE {number}</div><h3 style="margin:5px 0">{name}</h3><div class="muted">{description}</div></div>',
+                unsafe_allow_html=True,
+            )
+
+    left, right = st.columns([1.1, 0.9])
+    with left:
+        st.markdown("### Business value drivers")
+        st.markdown(
+            """
+            <div class="ticket-card"><div class="section-kicker">AGENT PRODUCTIVITY</div><b>Less repetitive handling</b><div class="muted">Structured triage and editable first drafts can reduce repetitive classification and composition work.</div></div>
+            <div class="ticket-card"><div class="section-kicker">SERVICE CONSISTENCY</div><b>More repeatable decisions</b><div class="muted">Shared rules, cited knowledge, explicit abstention, and evaluation cases make workflow behaviour easier to inspect.</div></div>
+            <div class="ticket-card"><div class="section-kicker">RISK MANAGEMENT</div><b>Human control at consequential steps</b><div class="muted">Safety signals are escalated; the workflow cannot send a customer message automatically.</div></div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with right:
+        st.markdown("### Governance by design")
+        metric("Automatic sending", "Disabled", "Human approval remains mandatory")
+        st.markdown("")
+        metric("Policy fallback", "Abstain", "No sufficiently relevant source → no invented policy")
+        st.markdown("")
+        metric("Audit & replay", "Session-scoped", "Execution history and replay; no durable storage")
+
+    st.markdown("### Business impact scenario")
+    st.caption("Illustrative planning calculator — these are editable assumptions, not measured SentinelFlow results or a customer case study.")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        daily_volume = st.number_input("Tickets per workday", min_value=1, max_value=100000, value=120, step=10, key="impact_daily_volume")
+    with c2:
+        minutes_released = st.number_input("Potential minutes released per ticket", min_value=0.0, max_value=120.0, value=2.0, step=0.5, key="impact_minutes")
+    with c3:
+        eligible_share = st.slider("Share of tickets eligible for assistance", min_value=0, max_value=100, value=60, step=5, key="impact_eligible_share")
+    workdays = st.number_input("Workdays per year", min_value=1, max_value=366, value=250, step=5, key="impact_workdays")
+    estimated_hours = estimate_capacity_hours(daily_volume, workdays, minutes_released, eligible_share)
+    metric("Potential annual agent capacity released", f"{estimated_hours:,.0f} hours", "Scenario output only · validate with a controlled pilot")
+    st.caption("Formula: daily ticket volume × workdays × potential minutes released × eligible share ÷ 60. A real business case requires baseline measurement, quality checks, and an A/B or phased pilot.")
+
+    st.markdown("### Cross-industry applicability")
+    st.caption("Reusable workflow patterns — illustrative adaptation paths, not integrations or validated deployments in these sectors.")
+    industry_matrix = pd.DataFrame([
+        {"Industry": "Automotive & mobility", "Example workflow": "Vehicle safety escalation, service requests, appointment routing", "Control emphasis": "Safety-first escalation; no vehicle control actions"},
+        {"Industry": "Retail & e-commerce", "Example workflow": "Order status, returns, delivery issues, refund-policy guidance", "Control emphasis": "Verified order context; approval for financial adjustments"},
+        {"Industry": "SaaS & IT services", "Example workflow": "Access requests, incident intake, technical issue routing", "Control emphasis": "Identity verification; privileged-action approval"},
+        {"Industry": "Financial services", "Example workflow": "Account-support routing, billing questions, suspected-fraud escalation", "Control emphasis": "No financial advice or transaction execution; specialist review"},
+        {"Industry": "Healthcare administration", "Example workflow": "Appointment and administrative inquiries, service navigation", "Control emphasis": "No diagnosis or treatment decisions; privacy and clinical handoff"},
+    ])
+    st.dataframe(industry_matrix, use_container_width=True, hide_index=True)
+    st.caption("The transferable asset is the governed workflow pattern. Each industry requires its own approved policies, integrations, access model, privacy review, and domain-specific evaluation set.")
+
+    st.markdown("### How success would be measured in a pilot")
+    measurement = pd.DataFrame([
+        {"Dimension": "Efficiency", "Candidate KPI": "Median handling time; first-response time; agent minutes per resolved ticket"},
+        {"Dimension": "Quality", "Candidate KPI": "Resolution quality; reopen rate; human edit/override rate"},
+        {"Dimension": "Routing", "Candidate KPI": "Escalation precision and recall; critical-case miss rate"},
+        {"Dimension": "Knowledge", "Candidate KPI": "Grounded-answer coverage; abstention rate; unsupported-claim rate"},
+        {"Dimension": "Operations", "Candidate KPI": "SLA adherence; queue age; cost per resolution"},
+        {"Dimension": "Safety", "Candidate KPI": "Policy violations; privacy incidents; unauthorized-action attempts"},
+    ])
+    st.dataframe(measurement, use_container_width=True, hide_index=True)
+    st.caption("Set a baseline first, define metric owners and guardrails, then compare a controlled pilot cohort. Do not optimize speed at the expense of safety or resolution quality.")
+
+    st.markdown("### What this portfolio demonstrates")
+    proof = pd.DataFrame([
+        {"Employer question": "Can you design an end-to-end AI workflow?", "Evidence in SentinelFlow": "Five-stage orchestration with structured outputs and traceable decisions"},
+        {"Employer question": "Can you evaluate quality rather than just demo AI?", "Evidence in SentinelFlow": "Synthetic labelled regression suites, safety/privacy checks, abstention and governance metrics"},
+        {"Employer question": "Can you manage operational risk?", "Evidence in SentinelFlow": "Mandatory human gate, safe fallback, policy citations, input validation and failure capture"},
+        {"Employer question": "Can you think beyond a prototype?", "Evidence in SentinelFlow": "SLA visibility, run history, replay, exportable operational evidence and documented production gaps"},
+    ])
+    st.dataframe(proof, use_container_width=True, hide_index=True)
+
+    st.markdown("### Honest implementation boundary")
+    st.info("This is a working portfolio MVP using synthetic data. Triage and policy retrieval are deterministic; only response drafting can optionally call an LLM. No CRM or messaging integration, persistent audit database, authentication, tenant isolation, or production SLA contract is implemented. No real customer messages are sent.")
+    st.markdown("**Suggested live walkthrough:** start with the queue → inspect a critical safety ticket → review its cited/abstained knowledge result → run the five-stage workflow → inspect evaluation → open observability and replay.")
+    
+elif page == "Command center":
     cols = st.columns(4)
     with cols[0]: metric("Open tickets", str(open_count), "Awaiting a review decision")
     with cols[1]: metric("Critical", str(critical), "Safety-first escalation")
