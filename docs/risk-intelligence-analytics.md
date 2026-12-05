@@ -24,7 +24,7 @@ The estimate is deliberately limited:
 
 - Reads are performed after revalidating OIDC identity and active tenant context.
 - Audit-event queries are limited to the latest 200 records in the selected window.
-- Case exposure is based on the latest 200 current-state risk cases; case counts are not historical and are not filtered to the audit-event period.
+- Case exposure is based on the up to 200 severity-prioritized current-state risk cases; case counts are not historical and are not filtered to the audit-event period.
 - A full 200-row sample is treated as potentially truncated and is disclosed in the UI.
 - No raw user IDs, customer content, ticket messages, free-text notes or credentials are displayed.
 
