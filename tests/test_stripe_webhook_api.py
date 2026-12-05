@@ -139,7 +139,7 @@ def test_stripe_ingress_returns_idempotent_duplicate(monkeypatch):
 
 def test_stripe_ingress_hides_worker_database_errors_and_requests_retry(monkeypatch):
     configure(monkeypatch, outcome=StripeWebhookProcessingError(
-        "Stripe event processing failed; transaction was rolled back."
+        "Stripe event processing failed; transaction was rolled back.", retryable=True
     ))
     client = TestClient(connector_api.app)
     body = stripe_event_body()
@@ -162,3 +162,18 @@ def test_stripe_ingress_rejects_missing_worker_dsn(monkeypatch):
         headers={"Content-Type": "application/json", "Stripe-Signature": signature_for(body)},
     )
     assert response.status_code == 503
+
+
+def test_stripe_ingress_does_not_retry_permanent_billing_conflicts(monkeypatch):
+    configure(monkeypatch, outcome=StripeWebhookProcessingError(
+        "A billing reference conflicts with an existing provider-owned record."
+    ))
+    client = TestClient(connector_api.app)
+    body = stripe_event_body()
+    response = client.post(
+        "/v1/webhooks/stripe",
+        content=body,
+        headers={"Content-Type": "application/json", "Stripe-Signature": signature_for(body)},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Stripe event was rejected by billing safeguards."
