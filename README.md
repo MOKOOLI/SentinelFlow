@@ -37,7 +37,8 @@ Support teams spend time classifying messages, identifying urgent cases, writing
 - **Multi-agent orchestration:** five auditable specialist stages for intake, deterministic triage, policy retrieval, response drafting, and safety/governance review. Only the optional response stage can use the LLM adapter; automatic sending is always disabled.
 - **Agent evaluation lab:** a synthetic labelled regression set measuring priority and policy accuracy, safety and sensitive-data recall, policy abstention, and human-gate invariants, with case-level CSV export.
 - **Agent observability & replay:** session-scoped replay snapshots plus optional Neon-backed durable run metadata, execution history, stage status timeline, output fingerprints, failure capture, and CSV export. Durable records omit raw ticket text and drafts.
-- **Integration readiness center:** safe environment-presence checks, live Neon connectivity status, webhook smoke-test prerequisites, and explicit pilot boundaries. Secret values are never displayed.\n- **Audit integrity:** session-level SHA-256 hash chain over allowlisted audit metadata, local verification, and JSON export. This is an off-chain integrity foundation; no blockchain network or wallet is connected.
+- **Integration readiness center:** safe environment-presence checks, live Neon connectivity status, webhook smoke-test prerequisites, and explicit pilot boundaries. Secret values are never displayed.
+- **Optional OIDC sign-in gate:** Streamlit-native identity-provider login with session claim checks and a clearly separated tenant-authorization boundary. Configure it using `docs/oidc-login.md`.\n- **Audit integrity:** session-level SHA-256 hash chain over allowlisted audit metadata, local verification, and JSON export. This is an off-chain integrity foundation; no blockchain network or wallet is connected.
 - **Audit trail:** session-level record of human decisions.
 - **Safety boundary:** safety-related messages are marked Critical and directed to a qualified human.
 
@@ -82,7 +83,7 @@ See [docs/architecture.md](docs/architecture.md) for the design and safety bound
 - The demo uses synthetic examples. Imported data is processed in the active app session.
 - No customer-facing message is sent. Approval is a local review decision only.
 - A provider-neutral, HMAC-signed inbound ticket webhook gateway is available as a separate API service; provider-specific OAuth/field mapping and customer sandbox configuration are still required. No CRM write-back, email, WhatsApp, or outbound messaging is enabled.
-- Optional Neon persistence stores privacy-minimized workflow metadata only. The configured workspace key is not authentication or verified tenant isolation. No OIDC/SSO, server-side RBAC, tenant row-level security, or production security review is included.
+- Optional Neon persistence stores privacy-minimized workflow metadata only. OIDC login can authenticate an identity when configured, but this does not yet provision/select tenants or authorize access to tenant-owned records. The configured workspace key is not authentication or verified tenant isolation. Do not use real customer data until tenant membership is wired into every protected query and reviewed.
 - Do not upload real customer personal, financial, or sensitive data.
 
 These boundaries are explicit by design: the MVP shows a working workflow without overstating production readiness.
@@ -109,8 +110,9 @@ GitHub Actions runs the test suite on pushes to main / feature branches and pull
 - [ ] Business-hours calendars, holiday rules, SLA pause/resume events, and approved contractual targets
 - [ ] Production policy ingestion, versioning, access control, and approval workflow
 - [x] Privacy-minimizing persistent workflow-run metadata in Neon (when DATABASE_URL is configured)
-- [ ] OIDC/SSO, server-side role-based access, verified tenant isolation, and retention/deletion controls
-- [ ] Database row-level security, tenant isolation, and secure retention/deletion controls
+- [x] Optional OIDC login gate and identity-claim sanity checks
+- [ ] OIDC user provisioning, tenant selection, server-side role enforcement on all routes, and verified tenant isolation
+- [x] Neon tenant schema and row-level security foundation (runtime-role switch complete; app-level tenant context integration remains)
 - [x] Session-level audit hash chain, verification, and privacy-minimized export\n- [ ] Optional external anchoring of audit chain roots on a selected blockchain network\n- [ ] CRM, email, and messaging connectors behind explicit authorization
 - [ ] Monitoring, evaluation dataset, and triage quality metrics
 
