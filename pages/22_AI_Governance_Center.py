@@ -14,7 +14,8 @@ from sentinelflow.auth_gate import oidc_configured, validate_identity_claims  # 
 from sentinelflow.model_governance import set_review_status, summarize_governance_runs  # noqa: E402
 from sentinelflow.tenant_access import Role  # noqa: E402
 from sentinelflow.tenant_context import TenantContextError, load_tenant_context  # noqa: E402
-from sentinelflow.provider_budget import BudgetGuardError, BudgetPolicy, budget_guard  # noqa: E402
+from sentinelflow.provider_budget import BudgetGuardError, BudgetPolicy  # noqa: E402
+from sentinelflow.postgres_budget import PostgresBudgetGuard  # noqa: E402
 
 st.set_page_config(page_title="AI Governance Center | SentinelFlow", page_icon="◈", layout="wide")
 st.markdown("""
@@ -72,7 +73,10 @@ if context.role not in {Role.OWNER, Role.ADMIN, Role.AUDITOR}:
 st.markdown("### Provider budget & rate guard")
 try:
     policy = BudgetPolicy.from_env()
-    budget = budget_guard.snapshot(str(context.tenant_id), policy)
+    persistent_budget_guard = PostgresBudgetGuard(database_url)
+    budget = persistent_budget_guard.snapshot(
+        str(context.tenant_id), str(context.user_id), context.role, policy
+    )
     b1, b2, b3 = st.columns(3)
     b1.metric("Requests in rate window", f'{budget["requests_in_window"]}/{policy.max_requests}')
     b2.metric(
@@ -82,7 +86,7 @@ try:
     b3.metric("Active requests", f'{budget["active_requests"]}/{policy.max_concurrent}')
     st.caption(
         f'Rate window: {policy.window_seconds}s. These are token units, not monetary cost. '
-        "The current ledger is process-local and resets on worker restart; it is not a distributed hard cap."
+        "Usage is read from the shared PostgreSQL ledger; the migration and least-privilege grants must be applied before this panel becomes available."
     )
 except BudgetGuardError as exc:
     st.error(f"Budget policy configuration is invalid: {exc}")
