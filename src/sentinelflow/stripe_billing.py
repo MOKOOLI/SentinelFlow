@@ -112,7 +112,9 @@ def create_sandbox_checkout_session(
         "line_items[0][quantity]": "1",
         "client_reference_id": tenant_ref,
         "metadata[tenant_id]": tenant_ref,
+        "metadata[plan_code]": plan_code.replace("_monthly", ""),
         "subscription_data[metadata][tenant_id]": tenant_ref,
+        "subscription_data[metadata][plan_code]": plan_code.replace("_monthly", ""),
         "success_url": f"{settings.public_app_url}/?billing=success&session_id={{CHECKOUT_SESSION_ID}}",
         "cancel_url": f"{settings.public_app_url}/?billing=cancelled",
     }
@@ -214,6 +216,10 @@ def normalize_verified_stripe_event(raw_body: bytes) -> dict[str, Any]:
         "amount_due_minor": None,
         "amount_paid_minor": None,
         "currency": None,
+        "plan_code": None,
+        "hosted_invoice_url": None,
+        "invoice_pdf_url": None,
+        "invoice_number": None,
     }
     metadata = obj.get("metadata") if isinstance(obj.get("metadata"), dict) else {}
     tenant_ref = obj.get("client_reference_id") or metadata.get("tenant_id")
@@ -221,6 +227,11 @@ def normalize_verified_stripe_event(raw_body: bytes) -> dict[str, Any]:
         if not isinstance(tenant_ref, str) or not _UUID_RE.fullmatch(tenant_ref):
             raise StripeBillingError("Stripe event contains an invalid tenant reference.")
         result["tenant_ref"] = str(uuid.UUID(tenant_ref))
+    plan_code = metadata.get("plan_code")
+    if plan_code is not None:
+        if plan_code not in {"pilot", "team", "enterprise", "custom"}:
+            raise StripeBillingError("Stripe event contains an unsupported plan code.")
+        result["plan_code"] = plan_code
 
     if event_type == "checkout.session.completed":
         if obj.get("mode") != "subscription" or not isinstance(obj.get("subscription"), str):
@@ -253,6 +264,9 @@ def normalize_verified_stripe_event(raw_body: bytes) -> dict[str, Any]:
             "amount_due_minor": due,
             "amount_paid_minor": paid,
             "currency": currency.upper(),
+            "hosted_invoice_url": obj.get("hosted_invoice_url") if isinstance(obj.get("hosted_invoice_url"), str) and obj.get("hosted_invoice_url", "").startswith("https://") else None,
+            "invoice_pdf_url": obj.get("invoice_pdf") if isinstance(obj.get("invoice_pdf"), str) and obj.get("invoice_pdf", "").startswith("https://") else None,
+            "invoice_number": obj.get("number") if isinstance(obj.get("number"), str) else None,
         })
         parent = obj.get("parent")
         if isinstance(parent, dict):
