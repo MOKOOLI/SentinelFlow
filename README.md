@@ -77,7 +77,7 @@ See [docs/architecture.md](docs/architecture.md) for the design and safety bound
 - The confidence indicator is a heuristic, not a calibrated probability.
 - The demo uses synthetic examples. Imported data is processed in the active app session.
 - No customer-facing message is sent. Approval is a local review decision only.
-- No CRM, email, WhatsApp, or ticketing integration is configured.
+- A provider-neutral, HMAC-signed inbound ticket webhook gateway is available as a separate API service; provider-specific OAuth/field mapping and customer sandbox configuration are still required. No CRM write-back, email, WhatsApp, or outbound messaging is enabled.
 - Optional Neon persistence stores privacy-minimized workflow metadata only. The configured workspace key is not authentication or verified tenant isolation. No OIDC/SSO, server-side RBAC, tenant row-level security, or production security review is included.
 - Do not upload real customer personal, financial, or sensitive data.
 
@@ -136,3 +136,8 @@ required before handling real support records.
 ## Neon audit persistence
 
 Set `DATABASE_URL` to a Neon PostgreSQL connection string and optionally set `SENTINELFLOW_WORKSPACE_ID` to a server-side workspace label. The app creates its audit table automatically. Only hashed ticket references and workflow metadata are stored; raw ticket content, customer names, drafts, and stage summaries are excluded. If the database is unavailable, workflow execution continues and persistence falls back to session-only history. See [enterprise pilot foundation](docs/enterprise-pilot-foundation.md). The workspace label is not an authentication mechanism or multi-tenant security boundary.
+
+
+## Signed webhook gateway
+
+The optional `connector_api.py` service exposes a signed inbound ticket event endpoint. It verifies HMAC-SHA256 signatures, enforces a five-minute timestamp window, validates payloads, and stores hashed event receipts in Neon for idempotency before running the existing workflow. It returns an editable draft only to the authenticated connector caller and always preserves the human approval gate. See [the integration guide](docs/signed-webhook-gateway.md) for request headers and a synthetic example. This is a provider-neutral gateway, not a completed vendor-specific CRM integration.
