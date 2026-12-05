@@ -10,13 +10,12 @@ from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from sentinelflow.tenant_access import Role
-from sentinelflow.tenant_context import TenantContext, TenantContextError
+from sentinelflow.tenant_context import TenantContextError
 from sentinelflow.tenant_db import set_identity_subject, set_tenant_context
 
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
 _MANAGED_ROLES = frozenset({"admin", "auditor", "analyst"})
-_MEMBER_ROLES = frozenset({"owner", "admin", "auditor", "analyst"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,4 +327,11 @@ def transfer_ownership(conn, *, target_user_id: str) -> None:
                 jsonb_build_object('previous_owner_user_id', %s))
         """,
         (actor, safe_target, actor),
+    )
+    active_tenant = conn.execute(
+        "SELECT current_setting('app.tenant_id', true)"
+    ).fetchone()[0]
+    # The former Owner must not retain Owner privileges in this transaction.
+    set_tenant_context(
+        conn, user_id=actor, tenant_id=str(active_tenant), role=Role.ADMIN
     )
