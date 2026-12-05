@@ -8,9 +8,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from psycopg.errors import UniqueViolation
+
 
 class StripeWebhookProcessingError(RuntimeError):
     """A verified provider event could not be safely applied."""
+
+    def __init__(self, message: str, *, retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
 
 
 def _require_write(result, message: str) -> None:
@@ -253,7 +259,16 @@ def process_verified_stripe_event(conn, event: dict[str, Any]) -> str:
         return "processed"
     except StripeWebhookProcessingError:
         raise
+    except UniqueViolation as exc:
+        # A unique-key collision (for example, another provider already owns
+        # the tenant subscription slot) cannot be repaired by retrying.
+        raise StripeWebhookProcessingError(
+            "A billing reference conflicts with an existing provider-owned record."
+        ) from exc
     except Exception as exc:
-        # Preserve the database exception as an internal cause for secure logs
-        # and tests; callers still receive the same generic public message.
-        raise StripeWebhookProcessingError("Stripe event processing failed; transaction was rolled back.") from exc
+        # Database/network/availability failures are safe to retry. Preserve
+        # the cause for private telemetry, never for the public HTTP response.
+        raise StripeWebhookProcessingError(
+            "Stripe event processing failed; transaction was rolled back.",
+            retryable=True,
+        ) from exc
