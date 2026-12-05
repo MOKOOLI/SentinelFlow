@@ -145,6 +145,8 @@ def generate_investigation_analysis(
     The caller must enforce the feature flag and obtain per-request consent.
     No tool calls, retries, persistence, or incident mutations are performed.
     """
+    if not gateway_enabled():
+        raise InvestigationGatewayError("External AI analysis is disabled by the server feature flag.")
     if client is None and not (api_key or os.getenv("OPENAI_API_KEY")):
         raise InvestigationGatewayError("The AI provider key is not configured.")
     if not isinstance(model, str) or not model.strip() or len(model) > 80:
