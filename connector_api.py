@@ -6,8 +6,13 @@ authenticated connector caller. It never sends customer-facing messages.
 from __future__ import annotations
 
 import os
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Literal
+
+ROOT = Path(__file__).parent
+sys.path.insert(0, str(ROOT / "src"))
 
 import psycopg
 from fastapi import FastAPI, Header, HTTPException, Request, Response
