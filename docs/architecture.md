@@ -71,3 +71,14 @@ Authentication, role-based access, tenant isolation, encrypted persistence, rete
 - Per-case outcomes and draft source.
 
 The evaluation deliberately uses the deterministic local draft path and does not invoke an external LLM. The dataset is a small regression suite, not a representative sample of real customer interactions. Its metrics must not be interpreted as production accuracy, fairness, calibration, or a service-level guarantee.
+
+
+## Agent observability and replay
+
+`observability.py` wraps each workflow invocation with a run ID, optional parent run ID for replay, UTC start/completion times, wall-clock duration, status, stage status/summary sequence, governance outcome, and a SHA-256 fingerprint of the structured workflow result.
+
+The telemetry record deliberately excludes raw ticket message and subject content. Replay requires a separate ticket snapshot stored only in the active Streamlit session. Resetting or ending the session loses the snapshot and history. No database or durable audit store is configured.
+
+Replay executes the workflow again; it is not a time-travel restoration of external state. If an optional LLM provider is enabled, model output may differ between runs. Fingerprints support comparison, not proof of semantic equivalence. Stage timeline entries show execution order and status; duration is measured for the complete workflow, not fabricated per stage.
+
+Failed invocations are captured as failed run records with the exception type only; exception text is intentionally omitted from telemetry. The workflow remains human-gated and cannot send a customer message.

@@ -20,6 +20,9 @@ from sentinelflow.knowledge import build_policy_context, retrieve_policy  # noqa
 from sentinelflow.sla import build_sla_rows  # noqa: E402
 from sentinelflow.agents import run_agent_workflow  # noqa: E402
 from sentinelflow.agent_evaluation import evaluate_agent_workflow  # noqa: E402
+from sentinelflow.observability import (  # noqa: E402
+    make_replay_snapshot, run_observed_workflow, ticket_from_snapshot,
+)
 
 st.set_page_config(
     page_title="SentinelFlow | AI Support Operations",
@@ -129,12 +132,18 @@ if "llm_drafts" not in st.session_state:
     st.session_state.llm_drafts = {}
 if "edited_drafts" not in st.session_state:
     st.session_state.edited_drafts = {}
+if "agent_runs" not in st.session_state:
+    st.session_state.agent_runs = {}
+if "agent_run_records" not in st.session_state:
+    st.session_state.agent_run_records = []
+if "agent_run_snapshots" not in st.session_state:
+    st.session_state.agent_run_snapshots = {}
 
 with st.sidebar:
     st.markdown("## ◈ SentinelFlow")
     st.caption("AI SUPPORT OPERATIONS")
     st.markdown("---")
-    page = st.radio("WORKSPACE", ["Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Agent evaluation", "Automation insights", "Triage evaluation"], label_visibility="visible")
+    page = st.radio("WORKSPACE", ["Command center", "SLA command center", "Queue & review", "Knowledge base", "Agent orchestration", "Agent evaluation", "Agent observability", "Automation insights", "Triage evaluation"], label_visibility="visible")
     st.markdown("---")
     st.markdown("**Workspace status**")
     st.markdown('<span class="pill pill-normal">DEMO ENVIRONMENT</span>', unsafe_allow_html=True)
@@ -148,6 +157,9 @@ with st.sidebar:
         st.session_state.audit = []
         st.session_state.edited_drafts = {}
         st.session_state.llm_drafts = {}
+        st.session_state.agent_runs = {}
+        st.session_state.agent_run_records = []
+        st.session_state.agent_run_snapshots = {}
         st.rerun()
     st.caption("SentinelFlow · Portfolio MVP")
 
@@ -425,20 +437,30 @@ elif page == "Agent orchestration":
     c1, c2 = st.columns([1, 1])
     with c1:
         if st.button("▶ Run agent workflow", use_container_width=True):
-            workflow = run_agent_workflow(selected, api_key=api_key or None, model=model_name)
-            st.session_state.agent_runs[selected_id] = workflow
+            run_record, workflow = run_observed_workflow(selected, api_key=api_key or None, model=model_name)
+            st.session_state.agent_run_records.append(run_record)
+            st.session_state.agent_run_snapshots[run_record.run_id] = make_replay_snapshot(selected)
+            if workflow is not None:
+                st.session_state.agent_runs[selected_id] = workflow
             st.session_state.audit.append({
                 "time": datetime.now(timezone.utc).isoformat(),
                 "ticket": selected_id,
-                "decision": "Agent workflow completed",
-                "note": f"{len(workflow.steps)} stages · {workflow.draft_source} · human approval required",
+                "decision": "Agent workflow completed" if workflow is not None else "Agent workflow failed",
+                "note": f"Run {run_record.run_id} · {run_record.status} · {run_record.duration_ms:.1f} ms",
             })
             st.rerun()
     with c2:
         st.caption("Optional response model: configured" if api_key else "Optional response model: not configured; deterministic draft fallback active")
 
     workflow = st.session_state.agent_runs.get(selected_id)
+    latest_ticket_run = next((record for record in reversed(st.session_state.agent_run_records) if record.ticket_id == selected_id), None)
+    if latest_ticket_run and latest_ticket_run.status == "failed":
+        workflow = None
+        st.error(f"Latest workflow run failed ({latest_ticket_run.error_type or 'Unknown error'}). Inspect Agent observability for the run record.")
     if workflow:
+        latest_run = next((record for record in reversed(st.session_state.agent_run_records) if record.ticket_id == selected_id and record.status == "completed"), None)
+        if latest_run:
+            st.caption(f"Observed run {latest_run.run_id} · {latest_run.duration_ms:.1f} ms · {latest_run.completed_at_utc}")
         m1, m2, m3, m4 = st.columns(4)
         with m1: metric("Workflow stages", str(len(workflow.steps)), "Traceable specialist stages")
         with m2: metric("Priority", workflow.priority, workflow.intent)
@@ -489,6 +511,88 @@ elif page == "Agent orchestration":
                 st.rerun()
     else:
         st.info("Run the workflow to inspect the five specialist stages and their evidence.")
+
+elif page == "Agent observability":
+    st.markdown("### Agent observability & replay")
+    st.caption("Session-scoped execution telemetry, failure records, and replay. Run metadata omits raw ticket text; replay snapshots remain only in this active Streamlit session.")
+    records = list(reversed(st.session_state.agent_run_records))
+    if not records:
+        st.info("No observed workflow runs yet. Run an agent workflow first.")
+    else:
+        completed = sum(record.status == "completed" for record in records)
+        failed = sum(record.status == "failed" for record in records)
+        avg_ms = sum(record.duration_ms for record in records) / len(records)
+        c1, c2, c3, c4 = st.columns(4)
+        with c1: metric("Total runs", str(len(records)), "Current session")
+        with c2: metric("Completed", str(completed), "Successful executions")
+        with c3: metric("Failed", str(failed), "Captured failures")
+        with c4: metric("Average runtime", f"{avg_ms:.1f} ms", "Observed wall-clock duration")
+
+        history = pd.DataFrame([{
+            "Run ID": r.run_id,
+            "Replay of": r.replay_of or "—",
+            "Ticket": r.ticket_id,
+            "Started (UTC)": r.started_at_utc,
+            "Duration (ms)": r.duration_ms,
+            "Status": r.status,
+            "Priority": r.priority or "—",
+            "Policy": r.policy_id or "Abstained",
+            "Stages": r.stage_count,
+        } for r in records])
+        st.markdown("#### Execution history")
+        st.dataframe(history, use_container_width=True, hide_index=True)
+        st.download_button(
+            "↓ Export run telemetry (CSV)",
+            data=history.to_csv(index=False).encode("utf-8"),
+            file_name="sentinelflow-agent-run-history.csv",
+            mime="text/csv",
+        )
+
+        run_ids = [r.run_id for r in records]
+        selected_run_id = st.selectbox("Inspect execution", run_ids, key="observability_selected_run")
+        selected_record = next(r for r in records if r.run_id == selected_run_id)
+        st.markdown(f"#### Run {selected_record.run_id}")
+        st.caption(f"Started {selected_record.started_at_utc} · Completed {selected_record.completed_at_utc} · {selected_record.duration_ms:.2f} ms · {selected_record.status.upper()}")
+        if selected_record.status == "failed":
+            st.error(f"Execution failed ({selected_record.error_type or 'Unknown error'}). Exception text is intentionally not stored in the telemetry record.")
+        else:
+            st.json({
+                "priority": selected_record.priority,
+                "intent": selected_record.intent,
+                "policy_id": selected_record.policy_id,
+                "draft_source": selected_record.draft_source,
+                "risk_flags": list(selected_record.risk_flags),
+                "output_fingerprint": selected_record.output_fingerprint,
+                "human_review_required": selected_record.human_review_required,
+                "can_send_automatically": selected_record.can_send_automatically,
+            })
+            st.markdown("#### Stage timeline")
+            for index, stage in enumerate(selected_record.stage_trace, start=1):
+                st.markdown(f"**{index}. {stage['agent']}** · {stage['status'].replace('_', ' ').upper()}")
+                st.caption(stage["summary"])
+
+        snapshot_available = selected_run_id in st.session_state.agent_run_snapshots
+        if snapshot_available:
+            st.caption("Replay uses the original session snapshot. It reruns the workflow; it does not restore prior external state or send a message.")
+            if st.button("↻ Replay selected run", use_container_width=True):
+                snapshot = st.session_state.agent_run_snapshots[selected_run_id]
+                replay_ticket = ticket_from_snapshot(snapshot)
+                replay_record, replay_result = run_observed_workflow(
+                    replay_ticket,
+                    replay_of=selected_run_id,
+                    api_key=os.getenv("OPENAI_API_KEY", "").strip() or None,
+                    model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini",
+                )
+                st.session_state.agent_run_records.append(replay_record)
+                st.session_state.agent_run_snapshots[replay_record.run_id] = snapshot
+                if replay_result is not None:
+                    st.session_state.agent_runs[replay_ticket.ticket_id] = replay_result
+                    st.success(f"Replay completed as run {replay_record.run_id}.")
+                else:
+                    st.error(f"Replay failed ({replay_record.error_type or 'Unknown error'}).")
+                st.rerun()
+        else:
+            st.warning("No replay snapshot is available for this run.")
 
 elif page == "Agent evaluation":
     st.markdown("### Agent evaluation lab")

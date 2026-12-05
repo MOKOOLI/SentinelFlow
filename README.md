@@ -22,6 +22,7 @@ Support teams spend time classifying messages, identifying urgent cases, writing
 - **SLA command center:** illustrative priority-based first-response targets, breach / at-risk / on-track / unknown states, a prioritized queue, and CSV export. Missing timestamps remain unknown; bundled demo timestamps are generated per session.
 - **Multi-agent orchestration:** five auditable specialist stages for intake, deterministic triage, policy retrieval, response drafting, and safety/governance review. Only the optional response stage can use the LLM adapter; automatic sending is always disabled.
 - **Agent evaluation lab:** a synthetic labelled regression set measuring priority and policy accuracy, safety and sensitive-data recall, policy abstention, and human-gate invariants, with case-level CSV export.
+- **Agent observability & replay:** session-scoped run telemetry, execution history, stage status timeline, output fingerprints, failure capture, CSV export, and replay from a session-only ticket snapshot.
 - **Audit trail:** session-level record of human decisions.
 - **Safety boundary:** safety-related messages are marked Critical and directed to a qualified human.
 
@@ -89,6 +90,7 @@ GitHub Actions runs the test suite on pushes to main / feature branches and pull
 - [x] Demo SLA deadline calculations with explicit timestamp provenance and unknown-state handling
 - [x] Auditable multi-stage agent orchestration with a mandatory human approval gate
 - [x] Synthetic agent evaluation lab with safety, policy, privacy-pattern, abstention, and governance metrics
+- [x] Session-scoped agent run observability, failure capture, output fingerprints, and replay
 - [ ] Business-hours calendars, holiday rules, SLA pause/resume events, and approved contractual targets
 - [ ] Production policy ingestion, versioning, access control, and approval workflow
 - [ ] Persistent audit events and role-based access
