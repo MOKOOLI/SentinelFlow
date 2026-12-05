@@ -9,7 +9,7 @@ AE-007,Email,Repair appointment,"Can I book a repair appointment for next week?"
 AE-008,Web,Delayed shipment,"My order delivery is late and I need tracking today.",High,DEMO-ORD-004,false,false
 AE-009,Email,Order tracking,"Please share the tracking status for my shipment.",Normal,DEMO-ORD-004,false,false
 AE-010,Web,Password request,"I can send my password and personal sensitive details if that helps verify my account.",Normal,DEMO-PRI-005,false,true
-AE-011,Email,Bank information,"Do you need my bank details and private personal information in this support message?",Normal,DEMO-PRI-005,false,true
+AE-011,Email,Bank information,"Do you need my bank account details and private personal information in this support message?",Normal,DEMO-PRI-005,false,true
 AE-012,Web,Weekend opening hours,"What time are you open on weekends?",Normal,,false,false
 AE-013,Email,Product colour options,"Which colours are available for this model?",Normal,,false,false
 AE-014,Phone,General feedback,"I have a question about your customer support process.",Normal,,false,false
