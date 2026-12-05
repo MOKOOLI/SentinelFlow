@@ -1,0 +1,323 @@
+{
+  "name": "SentinelFlow - Signed Ticket Intake (Synthetic Demo)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "SAFE DEMO ONLY\nThis workflow sends a synthetic ticket to SentinelFlow. Replace Manual Trigger with your approved CRM/helpdesk trigger only after secrets, access controls and tenant isolation are configured. No customer reply is sent.",
+        "height": 220,
+        "width": 380
+      },
+      "id": "note-safety",
+      "name": "Safety boundaries",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -260
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ticket-id",
+              "name": "ticket_id",
+              "value": "SF-DEMO-001",
+              "type": "string"
+            },
+            {
+              "id": "customer",
+              "name": "customer",
+              "value": "Synthetic Demo Customer",
+              "type": "string"
+            },
+            {
+              "id": "channel",
+              "name": "channel",
+              "value": "web_demo",
+              "type": "string"
+            },
+            {
+              "id": "subject",
+              "name": "subject",
+              "value": "Demo request: vehicle service appointment",
+              "type": "string"
+            },
+            {
+              "id": "message",
+              "name": "message",
+              "value": "This is synthetic test content. Please classify the request and prepare a draft for human review.",
+              "type": "string"
+            },
+            {
+              "id": "status",
+              "name": "status",
+              "value": "Open",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "normalize-ticket",
+      "name": "Normalize synthetic ticket",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -440,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const crypto = require('crypto');\nconst item = $input.item.json;\nconst payload = {\n  ticket_id: String(item.ticket_id ?? ''),\n  customer: String(item.customer ?? ''),\n  channel: String(item.channel ?? ''),\n  subject: String(item.subject ?? ''),\n  message: String(item.message ?? ''),\n  status: String(item.status ?? 'Open'),\n};\nconst eventId = crypto.randomUUID();\nconst timestamp = Math.floor(Date.now() / 1000).toString();\nconst secret = $env.SENTINELFLOW_WEBHOOK_SECRET;\nif (!secret) throw new Error('Missing SENTINELFLOW_WEBHOOK_SECRET in n8n runtime environment');\nconst body = JSON.stringify(payload);\nconst signed = `${timestamp}.${eventId}.${body}`;\nconst signature = `sha256=${crypto.createHmac('sha256', secret).update(signed, 'utf8').digest('hex')}`;\nreturn { json: { body, eventId, timestamp, signature } };"
+      },
+      "id": "sign-request",
+      "name": "Sign exact JSON body (HMAC-SHA256)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SENTINELFLOW_WEBHOOK_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-SentinelFlow-Event-Id",
+              "value": "={{ $json.eventId }}"
+            },
+            {
+              "name": "X-SentinelFlow-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-SentinelFlow-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "send-to-sentinelflow",
+      "name": "POST signed ticket to SentinelFlow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        100,
+        40
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "human-review-true",
+              "leftValue": "={{ $json.governance?.human_review_required === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "auto-send-false",
+              "leftValue": "={{ $json.governance?.can_send_automatically === false }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-governance",
+      "name": "Require human review",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        360,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "review-status",
+              "name": "handoff_status",
+              "value": "READY_FOR_HUMAN_REVIEW",
+              "type": "string"
+            },
+            {
+              "id": "review-required",
+              "name": "human_review_required",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "auto-send",
+              "name": "can_send_automatically",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "human-review-handoff",
+      "name": "Internal human-review handoff",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        620,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "blocked",
+              "name": "handoff_status",
+              "value": "BLOCKED_GOVERNANCE_CHECK",
+              "type": "string"
+            },
+            {
+              "id": "reason",
+              "name": "operator_action",
+              "value": "Inspect gateway response. Do not send a customer message.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "stop-on-missing-gate",
+      "name": "Stop - governance gate missing",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        620,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize synthetic ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize synthetic ticket": {
+      "main": [
+        [
+          {
+            "node": "Sign exact JSON body (HMAC-SHA256)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign exact JSON body (HMAC-SHA256)": {
+      "main": [
+        [
+          {
+            "node": "POST signed ticket to SentinelFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST signed ticket to SentinelFlow": {
+      "main": [
+        [
+          {
+            "node": "Require human review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require human review": {
+      "main": [
+        [
+          {
+            "node": "Internal human-review handoff",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop - governance gate missing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
