@@ -23,7 +23,12 @@ class FakeConnection:
     def execute(self, query, params=()):
         self.calls.append((query, params))
         result = Mock()
-        result.fetchone.return_value = self.rows.pop(0) if self.rows else (0, 0, 0, 0, 0)
+        if "AS used_requests" in query:
+            result.fetchone.return_value = self.rows.pop(0) if self.rows else (0, 0, 0, 0, 0)
+        elif "SELECT status FROM public.sf_ai_budget_reservations" in query:
+            result.fetchone.return_value = self.rows.pop(0) if self.rows else None
+        else:
+            result.fetchone.return_value = None
         return result
 
 
