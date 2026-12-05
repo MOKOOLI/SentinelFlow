@@ -161,8 +161,9 @@ def build_executive_report(pack: dict[str, Any]) -> bytes:
     story.append(Paragraph(
         f"Reporting window: {int(scope['period_days'])} days. "
         f"This bounded snapshot contains {len(events)} audit events and {len(cases)} risk cases; "
-        "it is not a complete audit archive. Only records available to the tenant-scoped application "
-        "queries are represented.",
+        "it is not a complete audit archive. Risk-case figures reflect the latest returned current-state "
+        "records and are not filtered by the audit-event reporting period. Only records available to the "
+        "tenant-scoped application queries are represented.",
         styles["BodyCompact"],
     ))
     story.append(Paragraph(
