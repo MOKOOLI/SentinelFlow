@@ -97,3 +97,17 @@ def test_loader_rejects_unbounded_parameters(kwargs):
 def test_naive_reference_time_is_rejected():
     with pytest.raises(ValueError):
         evaluate_threats((), now=datetime(2026, 12, 5))
+
+
+def test_loader_counts_events_without_actor_for_sample_coverage_but_does_not_expose_identity():
+    conn = Mock()
+    row = (NOW, "resource_access_denied", None, {"token": "private"})
+    conn.execute.side_effect = [
+        Mock(fetchone=Mock(return_value=("auditor", "tenant-id"))),
+        Mock(fetchall=Mock(return_value=[row])),
+    ]
+    loaded = load_detection_events(conn, hours=72)
+    assert len(loaded) == 1
+    assert loaded[0].actor_ref is None
+    assert loaded[0].details == {}
+    assert evaluate_threats(loaded, now=NOW).findings == ()

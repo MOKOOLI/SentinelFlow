@@ -22,7 +22,7 @@ _ALLOWED_HOURS = frozenset({24, 72, 168})
 class DetectionEvent:
     occurred_at: datetime
     event_type: str
-    actor_ref: str
+    actor_ref: str | None
     details: dict[str, str]
 
 
@@ -77,8 +77,6 @@ def load_detection_events(conn, *, hours: int = 168, limit: int = MAX_SCAN_ROWS)
     ).fetchall()
     result = []
     for occurred_at, event_type, actor, details in rows:
-        if actor is None:
-            continue
         if isinstance(details, str):
             # Do not expose arbitrary JSON values to the rule engine.
             import json
@@ -95,7 +93,7 @@ def load_detection_events(conn, *, hours: int = 168, limit: int = MAX_SCAN_ROWS)
         result.append(DetectionEvent(
             occurred_at=occurred_at,
             event_type=str(event_type),
-            actor_ref=_opaque_actor(actor),
+            actor_ref=_opaque_actor(actor) if actor is not None else None,
             details=safe_details,
         ))
     return tuple(result)
@@ -116,7 +114,8 @@ def evaluate_threats(
     )
     by_actor: dict[str, list[DetectionEvent]] = defaultdict(list)
     for event in normalized:
-        by_actor[event.actor_ref].append(event)
+        if event.actor_ref:
+            by_actor[event.actor_ref].append(event)
 
     findings: list[RiskFinding] = []
 
