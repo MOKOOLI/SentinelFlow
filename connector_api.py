@@ -101,6 +101,8 @@ def _claim_event(event_id: str, raw_body: bytes) -> str:
                         (workspace_id, event_ref),
                     )
                     return "retry"
+                if existing[1] == "processing":
+                    return "processing"
                 return "duplicate"
             raise HTTPException(status_code=409, detail="Event ID was already used with a different payload.")
     except HTTPException:
@@ -113,14 +115,21 @@ def _mark_event(event_id: str, status: str) -> None:
     if status not in {"completed", "failed"}:
         raise ValueError("Invalid connector receipt status.")
     database_url = os.getenv("DATABASE_URL", "").strip()
-    with psycopg.connect(database_url, connect_timeout=5) as conn:
-        conn.execute(
-            """
-            UPDATE connector_event_receipts SET status = %s
-            WHERE workspace_id = %s AND event_ref = %s
-            """,
-            (status, _workspace_id(), event_reference(_workspace_id(), event_id)),
-        )
+    if not database_url:
+        raise HTTPException(status_code=503, detail="Persistent idempotency storage is not configured.")
+    workspace_id = _workspace_id()
+    try:
+        with psycopg.connect(database_url, connect_timeout=5) as conn:
+            conn.execute(
+                """
+                UPDATE connector_event_receipts SET status = %s
+                WHERE workspace_id = %s AND event_ref = %s
+                """,
+                (status, workspace_id, event_reference(workspace_id, event_id)),
+            )
+    except Exception:
+        # Never leak connection strings, SQL details, or provider exception text.
+        raise HTTPException(status_code=503, detail="Could not update the webhook receipt state.") from None
 
 
 @app.get("/health")
@@ -168,6 +177,12 @@ async def ingest_ticket(
     if receipt == "duplicate":
         response.headers["X-SentinelFlow-Idempotent-Replay"] = "true"
         return {"accepted": True, "duplicate": True, "workflow": None}
+    if receipt == "processing":
+        raise HTTPException(
+            status_code=409,
+            detail="This event is already being processed; retry later.",
+            headers={"Retry-After": "5"},
+        )
 
     ticket = Ticket(
         ticket_id=payload.ticket_id,
