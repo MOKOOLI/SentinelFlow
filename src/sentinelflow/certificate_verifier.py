@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
 from typing import Any
@@ -63,7 +64,7 @@ def verify_certificate_payload(raw: bytes) -> dict[str, Any]:
     evidence = {k: v for k, v in payload.items() if k != "certificate_fingerprint_sha256"}
     canonical = json.dumps(evidence, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     actual = hashlib.sha256(canonical.encode("ascii")).hexdigest()
-    if not hashlib.compare_digest(actual, fingerprint):
+    if not hmac.compare_digest(actual, fingerprint):
         raise ValueError("Certificate fingerprint mismatch; the file may have been modified.")
 
     return {
