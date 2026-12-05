@@ -59,3 +59,15 @@ The orchestration stages are inspectable and repeatable. This creates a baseline
 ## Production gaps
 
 Authentication, role-based access, tenant isolation, encrypted persistence, retention/deletion controls, durable audit storage, rate limiting, monitoring, policy versioning/approval, business-hour calendars, and approved CRM/messaging integrations are not part of this portfolio MVP.
+
+
+## Agent workflow evaluation
+
+`agent_evaluation.py` runs the five-stage orchestrator against a hand-labelled synthetic CSV. It reports:
+- Priority classification accuracy.
+- Exact policy retrieval accuracy, including expected abstentions.
+- Safety-case recall and sensitive-data-pattern recall.
+- Human approval gate violations (the expected value is zero).
+- Per-case outcomes and draft source.
+
+The evaluation deliberately uses the deterministic local draft path and does not invoke an external LLM. The dataset is a small regression suite, not a representative sample of real customer interactions. Its metrics must not be interpreted as production accuracy, fairness, calibration, or a service-level guarantee.
